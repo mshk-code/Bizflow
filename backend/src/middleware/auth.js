@@ -2,18 +2,33 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { createSupabaseClient, getSupabaseConfigError } from '../lib/supabase.js';
 
-const ACCESS_COOKIE = 'bf_access_token';
-const REFRESH_COOKIE = 'bf_refresh_token';
+export const ACCESS_COOKIE = 'bf_access_token';
+export const REFRESH_COOKIE = 'bf_refresh_token';
+
+function cookieBaseOptions() {
+  const isCrossSite = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  return {
+    httpOnly: true,
+    sameSite: isCrossSite ? 'none' : 'lax',
+    secure: isCrossSite,
+    path: '/',
+  };
+}
+
+export function extractTokens(req) {
+  const authHeader = String(req.headers?.authorization || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const headerRefresh = String(req.headers?.['x-refresh-token'] || '').trim();
+
+  return {
+    accessToken: bearer || req.cookies?.[ACCESS_COOKIE] || '',
+    refreshToken: headerRefresh || req.cookies?.[REFRESH_COOKIE] || '',
+  };
+}
 
 export function setAuthCookies(res, session) {
   if (!session) return;
-  const isProd = process.env.NODE_ENV === 'production';
-  const base = {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd,
-    path: '/',
-  };
+  const base = cookieBaseOptions();
 
   res.cookie(ACCESS_COOKIE, session.access_token, {
     ...base,
@@ -29,7 +44,7 @@ export function setAuthCookies(res, session) {
 }
 
 export function clearAuthCookies(res) {
-  const base = { httpOnly: true, sameSite: 'lax', path: '/' };
+  const base = cookieBaseOptions();
   res.clearCookie(ACCESS_COOKIE, base);
   res.clearCookie(REFRESH_COOKIE, base);
 }
@@ -96,8 +111,7 @@ export function formatProfile(p) {
 }
 
 export async function resolveAuthUser(req, res) {
-  const accessToken = req.cookies?.[ACCESS_COOKIE];
-  const refreshToken = req.cookies?.[REFRESH_COOKIE];
+  const { accessToken, refreshToken } = extractTokens(req);
 
   if (!accessToken && !refreshToken) {
     return null;
@@ -118,6 +132,10 @@ export async function resolveAuthUser(req, res) {
     });
     if (!error && data?.session && data?.user) {
       setAuthCookies(res, data.session);
+      res.setHeader('X-New-Access-Token', data.session.access_token);
+      if (data.session.refresh_token) {
+        res.setHeader('X-New-Refresh-Token', data.session.refresh_token);
+      }
       return { user: data.user, accessToken: data.session.access_token };
     }
   }

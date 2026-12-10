@@ -7,16 +7,53 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 let authUser = null;
 let calcSaved = null;
 const currentUser = () => authUser;
+const TOKEN_KEY = 'bf_session_tokens';
+
+const API_BASE = (() => {
+  const configured = (window.BIZFLOW_API_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    return 'http://localhost:3000';
+  }
+  return '';
+})();
+
+function getTokens(){
+  try { return JSON.parse(localStorage.getItem(TOKEN_KEY)) || null; } catch { return null; }
+}
+function saveTokens(session){
+  try {
+    if (session && session.accessToken) localStorage.setItem(TOKEN_KEY, JSON.stringify(session));
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
 
 async function api(path, opts = {}){
-  const res = await fetch(path, {
-    credentials: 'same-origin',
-    headers: {'Content-Type': 'application/json', ...(opts.headers || {})},
+  const tokens = getTokens();
+  const headers = {'Content-Type': 'application/json', ...(opts.headers || {})};
+  if (tokens?.accessToken) headers.Authorization = 'Bearer ' + tokens.accessToken;
+  if (tokens?.refreshToken) headers['X-Refresh-Token'] = tokens.refreshToken;
+
+  const res = await fetch(API_BASE + path, {
+    credentials: 'include',
     ...opts,
+    headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Request failed');
+
+  const newAccess = res.headers.get('X-New-Access-Token');
+  const newRefresh = res.headers.get('X-New-Refresh-Token');
+  if (newAccess) saveTokens({accessToken: newAccess, refreshToken: newRefresh || tokens?.refreshToken || ''});
+  if (res.status === 401) saveTokens(null);
+
+  const isJson = (res.headers.get('content-type') || '').includes('application/json');
+  const data = isJson ? await res.json().catch(() => ({})) : {};
+  if (!res.ok){
+    if (!isJson && !API_BASE) {
+      throw new Error('Backend API URL is not set. Add window.BIZFLOW_API_URL in frontend/config.js.');
+    }
+    throw new Error(data.error || 'Request failed');
+  }
   return data;
 }
 
@@ -214,6 +251,7 @@ $('registerForm').addEventListener('submit', async e => {
       toast(data.message || 'Check your email to confirm, then log in.');
       return;
     }
+    if (data.session) saveTokens(data.session);
     authUser = data.user;
     closeAuth();
     await enterApp();
@@ -233,6 +271,7 @@ $('loginForm').addEventListener('submit', async e => {
   btn.disabled = true; $('lErr').textContent = '';
   try {
     const data = await api('/api/auth/login', {method: 'POST', body: {email, password}});
+    if (data.session) saveTokens(data.session);
     authUser = data.user;
     e.target.reset(); closeAuth();
     await enterApp();
@@ -258,6 +297,7 @@ drawer.addEventListener('click', e => {
 });
 $('drawerLogout').onclick = async () => {
   await api('/api/auth/logout', {method: 'POST'}).catch(() => {});
+  saveTokens(null);
   authUser = null; sales = []; monthly = Array(12).fill(0); calcSaved = null;
   leaveApp();
   toast('Logged out');
@@ -831,6 +871,7 @@ let recoveryTokens = null;
         method: 'POST',
         body: {...recoveryTokens, password: p1}
       });
+      if (data.session) saveTokens(data.session);
       recoveryTokens = null;
       history.replaceState(null, '', location.pathname + location.search);
       authUser = data.user;

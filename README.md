@@ -1,43 +1,52 @@
-# BizFlow — Supabase + Drizzle Setup
+# BizFlow — Separate Frontend & Vercel API (Supabase + Drizzle ORM)
 
-BizFlow is connected to **Supabase Auth** and **Supabase Postgres** via **Drizzle ORM** and an **Express** backend (`src/server.js`).
+BizFlow is split into two independent deployable folders:
 
-## 1. Prerequisites
+- `backend/` — Express + Drizzle ORM + Supabase Auth API (ready for **Vercel Serverless** via `backend/api/index.js` and `backend/vercel.json`, or local `npm start`)
+- `frontend/` — Static HTML/CSS/JS app (`index.html`, `style.css`, `script.js`, `config.js`, `logo.png`)
 
-- [Node.js](https://nodejs.org/) (v18 or newer)
-- A [Supabase](https://supabase.com/) project
+---
 
-## 2. Environment Variables
+## 1. Deploy the Backend API on Vercel
 
-Copy `.env.example` to `.env` and fill in your Supabase credentials:
+1. Create a new Vercel project from this repo and set **Root Directory** to `backend`.
+2. Add these **Environment Variables** in Vercel Project Settings:
+   - `SUPABASE_URL` — from Supabase **Project Settings → API**
+   - `SUPABASE_ANON_KEY` — publishable/anon key from Supabase **Project Settings → API**
+   - `DATABASE_URL` — **Transaction pooler** connection string from Supabase **Connect**
+   - `APP_URL` — your deployed frontend URL (e.g. `https://your-frontend.vercel.app`)
+   - `CORS_ORIGIN` — comma-separated allowed frontend URLs (e.g. `https://your-frontend.vercel.app,http://localhost:5500`)
+3. Deploy! Copy your deployed API URL (e.g. `https://bizflow-api.vercel.app`).
+4. Verify by visiting `https://bizflow-api.vercel.app/api/health`.
 
-```env
-PORT=3000
-APP_URL=http://localhost:3000
-SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
-DATABASE_URL=postgresql://postgres.YOUR_PROJECT_REF:YOUR_DB_PASSWORD@aws-0-REGION.pooler.supabase.com:6543/postgres
-```
+---
 
-Where to find these in the Supabase Dashboard:
-- `SUPABASE_URL` & `SUPABASE_ANON_KEY`: **Project Settings → API**
-- `DATABASE_URL`: **Connect → Connection string (Transaction pooler / Session pooler)**
+## 2. Deploy the Frontend on Vercel
 
-In **Authentication → URL Configuration**, add `http://localhost:3000` to **Redirect URLs** so password reset emails redirect back to the app.
+1. Update `frontend/config.js` with your deployed backend URL:
+   ```js
+   window.BIZFLOW_API_URL = 'https://bizflow-api.vercel.app';
+   ```
+2. Push to GitHub, create a second Vercel project from this repo, and set **Root Directory** to `frontend` (Framework Preset: **Other**).
+3. In **Supabase Dashboard → Authentication → URL Configuration**, add your frontend URL (e.g. `https://your-frontend.vercel.app`) to **Redirect URLs** for password reset links.
 
-## 3. Install & Push Drizzle Schema
+---
 
-```bash
+## 3. Run Locally
+
+### Backend (`http://localhost:3000`)
+```powershell
+cd backend
 npm install
-npm run db:push
-```
-
-This creates the `profiles`, `sales`, and `calculator_configs` tables in your Supabase Postgres database.
-
-## 4. Run the App
-
-```bash
+# Fill DATABASE_URL in backend/.env first
 npm start
 ```
 
-Open `http://localhost:3000` in your browser.
+### Frontend (`http://localhost:5500`)
+Serve `frontend/` with any static server (e.g. VS Code Live Server or `npx serve frontend`). When `window.BIZFLOW_API_URL` is empty on `localhost`, it automatically calls `http://localhost:3000`.
+
+### Drizzle Schema Sync
+Tables (`profiles`, `sales`, `calculator_configs`) are defined in `backend/src/db/schema.js`. If you change the schema later, run inside `backend/`:
+```powershell
+npm run db:push
+```

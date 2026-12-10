@@ -4,12 +4,21 @@ import {
   checkConfig,
   clearAuthCookies,
   ensureProfile,
+  extractTokens,
   formatProfile,
   resolveAuthUser,
   setAuthCookies,
 } from '../middleware/auth.js';
 
 const router = Router();
+
+function formatSession(session) {
+  if (!session) return null;
+  return {
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+  };
+}
 
 router.get('/me', async (req, res) => {
   try {
@@ -73,12 +82,14 @@ router.post('/register', async (req, res) => {
       setAuthCookies(res, data.session);
       return res.status(201).json({
         user: formatProfile(profile),
+        session: formatSession(data.session),
         needsEmailConfirmation: false,
       });
     }
 
     return res.status(201).json({
       user: null,
+      session: null,
       needsEmailConfirmation: true,
       message: 'Account created! Please check your email to confirm, then log in.',
     });
@@ -107,7 +118,10 @@ router.post('/login', async (req, res) => {
 
     setAuthCookies(res, data.session);
     const profile = await ensureProfile(data.user);
-    res.json({ user: formatProfile(profile) });
+    res.json({
+      user: formatProfile(profile),
+      session: formatSession(data.session),
+    });
   } catch (err) {
     console.error('[BizFlow] /auth/login error:', err);
     res.status(500).json({ error: 'Login failed. Please try again.' });
@@ -116,7 +130,7 @@ router.post('/login', async (req, res) => {
 
 router.post('/logout', async (req, res) => {
   try {
-    const accessToken = req.cookies?.bf_access_token;
+    const { accessToken } = extractTokens(req);
     if (accessToken && process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
       const supabase = createSupabaseClient(accessToken);
       await supabase.auth.signOut().catch(() => {});
@@ -135,7 +149,7 @@ router.post('/forgot-password', async (req, res) => {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
 
-    const appUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const appUrl = process.env.APP_URL || req.headers.origin || `${req.protocol}://${req.get('host')}`;
     const supabase = createSupabaseClient();
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: appUrl,
@@ -186,7 +200,11 @@ router.post('/reset-password', async (req, res) => {
 
     setAuthCookies(res, sessionData.session);
     const profile = await ensureProfile(userData.user);
-    res.json({ ok: true, user: formatProfile(profile) });
+    res.json({
+      ok: true,
+      user: formatProfile(profile),
+      session: formatSession(sessionData.session),
+    });
   } catch (err) {
     console.error('[BizFlow] /auth/reset-password error:', err);
     res.status(500).json({ error: 'Password reset failed.' });
