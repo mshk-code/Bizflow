@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BizFlow – Understand Your Business</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- OPENING SCREEN -->
+<div id="splash">
+ <span class="logo-crop"><img src="logo.png" alt="BizFlow logo"></span>
+ <div class="splash-bar"><i></i></div>
+</div>
+
+<header>
+ <div class="nav">
+  <div class="nav-left">
+   <button class="app-btn" id="appMenuBtn" aria-label="Open menu"><span></span><span></span><span></span></button>
+   <a href="#home" class="logo" aria-label="BizFlow home">
+    <span class="logo-badge"><span class="logo-crop"><img src="logo.png" alt="BizFlow"></span></span>
+   </a>
+  </div>
+  <nav>
+   <ul id="menu">
+    <li><a href="#home" class="active">Home</a></li>
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#about">About</a></li>
+    <li class="nav-auth" id="navAuth"></li>
+   </ul>
+  </nav>
+  <span class="app-hi" id="appHi"></span>
+  <button class="burger" id="burger" aria-label="Toggle menu">☰</button>
+ </div>
+</header>
+
+<!-- ================= PUBLIC WEBSITE (before login) ================= -->
+<div id="publicSite">
+<main>
+
+<!-- HOME -->
+<section class="hero" id="home">
+ <div class="hero-inner">
+  <div class="card">
+   <h1>Understand Your Business. <span>Grow with Confidence.</span></h1>
+   <p>Track products, costs, sales and profit in one simple dashboard. Make smarter pricing decisions and see what is working.</p>
+   <a href="#" data-auth="register" class="btn">Get Started Free <span>→</span></a>
+   <div class="stats">
+    <div class="stat"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8a3 3 0 016 0"/></svg><div><small>Made for</small><b>Small businesses</b></div></div>
+    <div class="stat"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><div><small>Know your</small><b>Real profit</b></div></div>
+    <div class="stat"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><div><small>Perfect for</small><b>DIY makers</b></div></div>
+   </div>
+  </div>
+
+  <div class="scene" aria-hidden="true">
+   <div class="stage" id="stage">
+    <div class="note n2">Plan · Analyze · Grow</div>
+    <div class="laptop">
+     <div class="screen">
+      <div class="mini-side"><b>BizFlow</b><span>Overview</span><span>Products</span><span>Sales</span><span>Costs</span><span>Reports</span></div>
+      <div class="mini-main">
+       <div class="mini-kpis"><div>Total Sales<b>₹ 12,480</b></div><div>Total Profit<b>₹ 4,230</b></div><div>Total Orders<b>48</b></div></div>
+       <div class="mini-row">
+        <div>Sales Overview
+         <svg class="mini-chart" viewBox="0 0 100 40"><polyline fill="none" stroke="#7c3aed" stroke-width="2" points="0,32 15,26 30,28 45,18 60,22 75,10 100,6"/></svg>
+        </div>
+        <div>Top Products<div class="donut"></div></div>
+       </div>
+      </div>
+     </div>
+     <div class="base"></div>
+    </div>
+    <div class="note n1">Handmade with love</div>
+    <span class="cube c1"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="cube c2"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="cube c3"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="page" id="how">
+ <div class="sec-head reveal">
+  <span class="eyebrow">How it works</span>
+  <h2>Up and running in three simple steps</h2>
+  <p class="sub">From sign up to your first profit report in minutes.</p>
+ </div>
+ <div class="steps reveal">
+  <div class="step">
+   <div class="step-ico"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg><i>1</i></div>
+   <h3>Create your account</h3>
+   <p>Register with your email in seconds. No setup and no accounting knowledge needed.</p>
+  </div>
+  <div class="step">
+   <div class="step-ico"><svg viewBox="0 0 24 24"><path d="M3 9l1-5h16l1 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg><i>2</i></div>
+   <h3>Choose your business type</h3>
+   <p>Clothing, jewellery, stationery, food, handmade or your own type. We tailor your tips to it.</p>
+  </div>
+  <div class="step">
+   <div class="step-ico"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 16l4-5 3 3 6-8"/><path d="M15 6h4v4"/></svg><i>3</i></div>
+   <h3>Calculate, track and grow</h3>
+   <p>Work out your real cost, set the right price and watch your sales and profit.</p>
+  </div>
+ </div>
+</section>
+
+<!-- FEATURES -->
+<section class="page" id="features">
+ <div class="sec-head reveal">
+  <span class="eyebrow">Everything included</span>
+  <h2>All a small business needs</h2>
+  <p class="sub">No add-ons, no spreadsheets, no accounting degree. Just clear numbers.</p>
+ </div>
+ <div class="fgrid reveal">
+  <article class="fcard">
+   <div class="fico"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg></div>
+   <h3>DIY cost calculator</h3>
+   <p>Add materials, your time, packaging and extras to find the real cost of every item.</p>
+  </article>
+  <article class="fcard">
+   <div class="fico"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></div>
+   <h3>Scan your bills</h3>
+   <p>Upload a photo of a bill or type it in, and add the items to your dashboard.</p>
+  </article>
+  <article class="fcard">
+   <div class="fico"><svg viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 010-4h13v4"/><path d="M3 5v14a2 2 0 002 2h15V7"/><circle cx="16" cy="14" r="1"/></svg></div>
+   <h3>Profit and margin tracker</h3>
+   <p>See what each product earns and understand your profit margins at a glance.</p>
+  </article>
+  <article class="fcard">
+   <div class="fico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></div>
+   <h3>Smart price suggestions</h3>
+   <p>Get a selling price based on your cost and the profit you want to make.</p>
+  </article>
+  <article class="fcard">
+   <div class="fico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+   <h3>Sales and growth charts</h3>
+   <p>Monthly trends and top products shown in simple charts, ready to read.</p>
+  </article>
+  <article class="fcard">
+   <div class="fico"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 01-8 8H5l-2 2V12a8 8 0 018-8h2a8 8 0 018 8z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg></div>
+   <h3>Built-in assistant</h3>
+   <p>Ask about your profit, best sellers or pricing and get an instant answer.</p>
+  </article>
+ </div>
+</section>
+
+<!-- ABOUT: MISSION + BENEFITS -->
+<section class="page about" id="about">
+ <div class="about-head reveal">
+  <span class="eyebrow">Why BizFlow</span>
+  <h2>Built for people who make and sell</h2>
+  <p class="about-lead">BizFlow is built for shop owners, makers and sellers who want to understand their numbers without a spreadsheet. Track what you sell, what it costs and what you keep, then price with confidence.</p>
+ </div>
+
+ <div class="benefits reveal">
+  <div class="benefit"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg><div><b>Know your real cost</b><span>Every material and hour counted</span></div></div>
+  <div class="benefit"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg><div><b>Price with confidence</b><span>No more guesswork</span></div></div>
+  <div class="benefit"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg><div><b>Save time every week</b><span>One place for all your numbers</span></div></div>
+  <div class="benefit"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg><div><b>Free to start</b><span>No payment needed</span></div></div>
+ </div>
+
+ <div class="about-cards reveal">
+  <article class="about-card">
+   <span class="about-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span>
+   <h3>Our Mission</h3>
+   <p>To give every small business owner clear, simple numbers so they can price, plan and grow with confidence.</p>
+  </article>
+  <article class="about-card">
+   <span class="about-icon"><svg viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+   <h3>Our Vision</h3>
+   <p>A world where no good business fails because its owner could not see what was working and what was not.</p>
+  </article>
+  <article class="about-card">
+   <span class="about-icon"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0112 6a5.5 5.5 0 019.5 6C19 16.5 12 21 12 21z"/></svg></span>
+   <h3>Our Values</h3>
+   <p>Simplicity, honesty and care. We build tools that are easy to use and clear about your real profit.</p>
+  </article>
+ </div>
+
+ <div class="cta reveal">
+  <h2>Ready to see your real profit?</h2>
+  <p>Create your free account and start tracking in minutes.</p>
+  <a href="#" data-auth="register" class="btn">Create free account <span>→</span></a>
+ </div>
+</section>
+
+</main>
+
+<footer class="footer">
+ <div class="footer-inner">
+  <div class="footer-col footer-brand">
+   <h3>BizFlow</h3>
+   <p>Track products, costs, sales and profit in one simple dashboard, and grow your business with confidence.</p>
+  </div>
+  <div class="footer-col">
+   <h4>Quick links</h4>
+   <a href="#home">Home</a>
+   <a href="#how">How it works</a>
+   <a href="#features">Features</a>
+   <a href="#about">About</a>
+  </div>
+  <div class="footer-col">
+   <h4>Contact us</h4>
+   <a href="mailto:yourbizflow@example.com">yourbizflow@example.com</a>
+   <a href="tel:+919920970639">+91 9920970639</a>
+   <span>Mumbai, Maharashtra, India</span>
+  </div>
+ </div>
+ <div class="footer-bottom">
+  <span>© <span id="yr"></span> BizFlow. All rights reserved.</span>
+  <span>Made with care by <b>BizFlow Team</b></span>
+ </div>
+</footer>
+</div>
+
+<!-- ================= MEMBER AREA (after login) ================= -->
+<div id="app">
+
+ <aside class="drawer" id="drawer">
+  <div class="drawer-user">
+   <div class="avatar" id="dAvatar">B</div>
+   <div><b id="dName"></b><small id="dType"></small></div>
+  </div>
+  <nav class="drawer-nav">
+   <button data-view="dashboard" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</button>
+   <button data-view="calculator"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg>Cost Calculator</button>
+   <button data-view="bill"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Scan Bill</button>
+   <button data-view="type"><svg viewBox="0 0 24 24"><path d="M3 9l1-5h16l1 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>Business Type</button>
+   <button class="logout" id="drawerLogout"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>Logout</button>
+  </nav>
+ </aside>
+ <div class="drawer-bg" id="drawerBg"></div>
+
+ <div class="app-main">
+
+  <!-- CHOOSE BUSINESS TYPE -->
+  <section class="view" id="v-type">
+   <div class="type-wrap">
+    <div class="sec-head">
+     <span class="eyebrow">Step 2</span>
+     <h2>What type of business do you run?</h2>
+     <p class="sub">We tailor your dashboard and tips to it. You can change this any time.</p>
+    </div>
+    <div class="type-grid" id="typeGrid">
+     <button type="button" data-t="Clothing"><span>👕</span>Clothing</button>
+     <button type="button" data-t="Jewellery"><span>💍</span>Jewellery</button>
+     <button type="button" data-t="Stationery"><span>✏️</span>Stationery</button>
+     <button type="button" data-t="Food"><span>🍰</span>Food</button>
+     <button type="button" data-t="DIY / Handmade"><span>🧶</span>DIY / Handmade</button>
+     <button type="button" data-t="Other"><span>➕</span>Other</button>
+    </div>
+    <input id="typeOther" placeholder="Write your business type" hidden>
+    <div class="form-err" id="typeErr"></div>
+    <button class="btn" id="typeSave" type="button">Continue →</button>
+   </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section class="view" id="v-dashboard">
+   <div class="dash-head">
+    <h2 id="dashTitle">Your dashboard</h2>
+    <span class="tip" id="dashTip"></span>
+   </div>
+
+   <div class="tabs" id="tabs">
+    <button class="tab on" data-range="12">Last 12 months</button>
+    <button class="tab" data-range="6">Last 6 months</button>
+    <button class="tab" data-range="3">Last 3 months</button>
+   </div>
+
+   <div class="dash">
+    <div class="kpis">
+     <div class="kpi"><small>Total sales</small><b>₹ <span id="kSales">0</span></b><span class="up">Revenue from all sales</span></div>
+     <div class="kpi"><small>Total profit</small><b>₹ <span id="kProfit">0</span></b><span class="up" id="kMargin"></span></div>
+     <div class="kpi"><small>Total orders</small><b id="kOrders">0</b><span class="up">Items sold</span></div>
+     <div class="kpi"><small>Top product</small><b id="kTop" class="kpi-text">–</b></div>
+    </div>
+
+    <div class="grid2">
+     <div class="box"><h3>Sales overview</h3><svg id="chart" viewBox="0 0 600 220" preserveAspectRatio="none"></svg></div>
+     <div class="box"><h3>Top products</h3><div class="ring" id="ring"></div><div class="legend" id="legend"></div></div>
+    </div>
+
+    <div class="box">
+     <h3>Add a sale</h3>
+     <form id="saleForm">
+      <input id="fName" placeholder="Product name" required>
+      <input id="fPrice" type="number" min="1" placeholder="Price ₹" required>
+      <input id="fCost" type="number" min="0" step="0.01" placeholder="Cost ₹" required>
+      <input id="fQty" type="number" min="1" value="1" placeholder="Qty" required>
+      <button class="btn" type="submit">Add sale</button>
+     </form>
+     <table>
+      <thead><tr><th>Product</th><th>Qty</th><th>Revenue</th><th>Profit</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+     </table>
+    </div>
+   </div>
+  </section>
+
+  <!-- DIY CALCULATOR -->
+  <section class="view" id="v-calculator">
+   <div class="dash-head">
+    <h2>DIY cost calculator</h2>
+    <span class="tip">Add every material, your time and extra costs to find your real cost and the right selling price.</span>
+   </div>
+
+   <div class="calc" id="calculator">
+    <div class="box">
+     <h3>1. Materials used</h3>
+     <div id="matRows"></div>
+     <button type="button" class="btn-sm" id="addMat">+ Add material</button>
+    </div>
+
+    <div class="box">
+     <h3>2. Time and other costs</h3>
+     <div class="calc-grid">
+      <label>Product name<input id="cName" placeholder="e.g. Bead bracelet"></label>
+      <label>Hours to make one batch<input id="cHours" type="number" min="0" step="0.1" value="2"></label>
+      <label>Your hourly rate ₹<input id="cRate" type="number" min="0" value="100"></label>
+      <label>Packaging ₹<input id="cPack" type="number" min="0" value="20"></label>
+      <label>Other expenses ₹<input id="cOther" type="number" min="0" value="30" title="Electricity, tools, delivery"></label>
+      <label>Items made in this batch<input id="cBatch" type="number" min="1" value="10"></label>
+      <label>Target profit margin %<input id="cMargin" type="number" min="0" max="90" value="40"></label>
+     </div>
+    </div>
+
+    <div class="box calc-result">
+     <h3>3. Your result</h3>
+     <div id="calcOut"></div>
+     <button type="button" class="btn" id="sendDash">Use in dashboard form →</button>
+    </div>
+   </div>
+  </section>
+
+  <!-- SCAN BILL -->
+  <section class="view" id="v-bill">
+   <div class="dash-head">
+    <h2>Scan or write your bill</h2>
+    <span class="tip">Upload a photo of a bill or type it in. Check the items, then add them.</span>
+   </div>
+
+   <div class="bill">
+    <div class="box">
+     <h3>1. What kind of bill is it?</h3>
+     <div class="seg" id="billKind">
+      <button type="button" data-k="sales" class="on">Sales bill<small>Things I sold</small></button>
+      <button type="button" data-k="purchase">Purchase bill<small>Materials I bought</small></button>
+     </div>
+    </div>
+
+    <div class="box">
+     <h3>2. Add your bill</h3>
+     <div class="seg slim" id="billTabs">
+      <button type="button" data-tab="up" class="on">Upload photo</button>
+      <button type="button" data-tab="write">Write / paste</button>
+     </div>
+
+     <div id="billUp">
+      <label class="drop" for="billFile">
+       <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+       <b>Click to choose a bill photo</b>
+       <span>JPG or PNG. Use a clear, straight photo in good light.</span>
+       <img id="billPreview" alt="Bill preview" hidden>
+      </label>
+      <input type="file" id="billFile" accept="image/*" hidden>
+      <button type="button" class="btn" id="billScan">Scan bill</button>
+      <div class="prog" id="billProg" hidden><i id="billBar"></i></div>
+      <small class="prog-txt" id="billProgTxt"></small>
+     </div>
+
+     <div id="billWr" hidden>
+      <textarea id="billText" rows="7" placeholder="Type one item per line, for example:&#10;Tote bag 2 x 350&#10;Beads 100&#10;Thread 3 20"></textarea>
+      <button type="button" class="btn" id="billRead">Read bill</button>
+     </div>
+    </div>
+
+    <div class="box" id="billReview" hidden>
+     <h3>3. Check the items</h3>
+     <p class="hint" id="billHint"></p>
+     <div class="table-wrap">
+      <table><thead><tr id="billHead"></tr></thead><tbody id="billRows"></tbody></table>
+     </div>
+     <div class="bill-foot">
+      <button type="button" class="btn-sm" id="billAddRow">+ Add row</button>
+      <b id="billTotal"></b>
+     </div>
+     <button type="button" class="btn" id="billSend">Add to dashboard →</button>
+    </div>
+   </div>
+  </section>
+
+ </div>
+</div>
+
+<!-- REGISTER / LOGIN -->
+<div class="modal" id="authModal">
+ <div class="auth-card" role="dialog" aria-modal="true">
+  <button class="auth-x" id="authClose" aria-label="Close">×</button>
+
+  <form class="auth-form" id="registerForm" novalidate>
+   <h3>Register</h3>
+   <label for="rUser">Username</label><input id="rUser" autocomplete="username">
+   <label for="rEmail">Email</label><input id="rEmail" type="email" autocomplete="email">
+   <label for="rPass">Password</label><input id="rPass" type="password" autocomplete="new-password">
+   <label for="rPass2">Password Confirmation</label><input id="rPass2" type="password" autocomplete="new-password">
+   <div class="form-err" id="rErr"></div>
+   <button class="btn" type="submit">Register</button>
+   <p class="auth-alt">Or <a href="#" data-auth="login">Sign In</a></p>
+  </form>
+
+  <form class="auth-form" id="loginForm" novalidate hidden>
+   <h3>Login</h3>
+   <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email">
+   <label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password">
+   <div class="form-err" id="lErr"></div>
+   <button class="btn" type="submit">Login</button>
+   <p class="auth-alt">New here? <a href="#" data-auth="register">Register</a></p>
+  </form>
+ </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- CHATBOT (members only) -->
+<button class="bot-launch" id="botLaunch" aria-label="Open BizFlow assistant">
+ <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 01-8 8H5l-2 2V12a8 8 0 018-8h2a8 8 0 018 8z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
+</button>
+
+<div class="bot" id="bot" aria-live="polite">
+ <div class="bot-head">
+  <div class="bot-avatar">B</div>
+  <div class="bot-title"><b>BizFlow Assistant</b><small>Ask about your sales and profit</small></div>
+  <button class="bot-close" id="botClose" aria-label="Close chat">×</button>
+ </div>
+ <div class="bot-msgs" id="botMsgs"></div>
+ <div class="bot-chips" id="botChips">
+  <button>What is my profit?</button>
+  <button>Top product</button>
+  <button>Slow movers</button>
+  <button>Lowest margin</button>
+  <button>Price for cost 200 at 40%</button>
+ </div>
+ <form class="bot-form" id="botForm">
+  <input id="botInput" placeholder="Type your question..." autocomplete="off">
+  <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+ </form>
+</div>
+
+<!-- Bill scanner library (free) -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
