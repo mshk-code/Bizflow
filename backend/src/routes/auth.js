@@ -99,32 +99,62 @@ router.post('/register', async (req, res) => {
   }
 });
 
+async function signInWithCredentials(req, res) {
+  if (!checkConfig(res)) return null;
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+
+  if (!email || !password) {
+    res.status(400).json({ error: 'Enter both email and password.' });
+    return null;
+  }
+
+  const supabase = createSupabaseClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+
+  if (error || !data?.session || !data?.user) {
+    res.status(401).json({ error: error?.message || 'Wrong email or password.' });
+    return null;
+  }
+
+  const profile = await ensureProfile(data.user);
+  return { session: data.session, profile };
+}
+
 router.post('/login', async (req, res) => {
   try {
-    if (!checkConfig(res)) return;
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const password = String(req.body?.password || '');
+    const result = await signInWithCredentials(req, res);
+    if (!result) return;
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Enter both email and password.' });
-    }
-
-    const supabase = createSupabaseClient();
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-    if (error || !data?.session || !data?.user) {
-      return res.status(401).json({ error: error?.message || 'Wrong email or password.' });
-    }
-
-    setAuthCookies(res, data.session);
-    const profile = await ensureProfile(data.user);
+    setAuthCookies(res, result.session);
     res.json({
-      user: formatProfile(profile),
-      session: formatSession(data.session),
+      user: formatProfile(result.profile),
+      session: formatSession(result.session),
     });
   } catch (err) {
     console.error('[BizFlow] /auth/login error:', err);
     res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+router.post('/admin/login', async (req, res) => {
+  try {
+    const result = await signInWithCredentials(req, res);
+    if (!result) return;
+
+    if (result.profile?.role !== 'admin') {
+      clearAuthCookies(res);
+      return res.status(403).json({ error: 'This account does not have admin privileges.' });
+    }
+
+    setAuthCookies(res, result.session);
+    res.json({
+      user: formatProfile(result.profile),
+      session: formatSession(result.session),
+    });
+  } catch (err) {
+    console.error('[BizFlow] /auth/admin/login error:', err);
+    res.status(500).json({ error: 'Admin login failed. Please try again.' });
   }
 });
 

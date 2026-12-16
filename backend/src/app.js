@@ -3,6 +3,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.js';
 import bizRoutes from './routes/biz.js';
+import adminRoutes from './routes/admin.js';
 
 const app = express();
 
@@ -77,6 +78,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api', bizRoutes);
 
 app.use('/api', (_req, res) => {

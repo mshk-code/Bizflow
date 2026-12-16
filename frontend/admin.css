@@ -1,0 +1,364 @@
+/* ---------- ADMIN PORTAL STYLES ---------- */
+.admin-body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.admin-auth-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 80% 20%, rgba(30, 195, 245, 0.35), transparent 48%),
+    radial-gradient(circle at 15% 85%, rgba(30, 144, 255, 0.22), transparent 45%),
+    linear-gradient(135deg, #04122b 0%, #0a2a5e 55%, #0b5cad 100%);
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 34px 30px;
+  box-shadow: 0 24px 60px rgba(2, 10, 30, 0.35);
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.admin-brand .logo-crop {
+  --w: 112px;
+}
+
+.admin-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--blue);
+  background: #e6f2ff;
+  border: 1px solid #c5dffb;
+}
+
+.admin-login-card h1 {
+  font-size: 26px;
+  line-height: 1.2;
+  color: var(--navy);
+  letter-spacing: -0.4px;
+  margin-bottom: 8px;
+}
+
+.admin-sub {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+
+.admin-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-form label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy2);
+  margin: 10px 0 5px;
+}
+
+.admin-form input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
+  color: var(--text);
+  background: #fbfdff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.admin-form input:focus {
+  outline: none;
+  border-color: var(--sky);
+  box-shadow: 0 0 0 3px rgba(30, 144, 255, 0.15);
+}
+
+.admin-form .form-err {
+  min-height: 20px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--red);
+  font-weight: 500;
+}
+
+.admin-submit {
+  width: 100%;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.admin-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.admin-footer-links {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 14px;
+}
+
+.admin-footer-links a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.admin-footer-links a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- ADMIN DASHBOARD ---------- */
+.admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-header-inner {
+  max-width: 1200px;
+  margin: auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-header-left,
+.admin-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-header-left .logo-crop {
+  --w: 112px;
+}
+
+.admin-who {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.admin-btn-ghost,
+.admin-btn-danger,
+.role-btn {
+  border-radius: 999px;
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.18s;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--navy2);
+}
+
+.admin-btn-ghost:hover {
+  background: #eff6ff;
+  border-color: #b7d7fb;
+}
+
+.admin-btn-danger {
+  border-color: #fecdd3;
+  color: var(--red);
+  background: #fff1f2;
+}
+
+.admin-btn-danger:hover {
+  background: #ffe4e6;
+}
+
+.admin-main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 28px 24px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-kpi {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 8px 24px rgba(10, 42, 94, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-kpi small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.admin-kpi b {
+  font-size: 28px;
+  color: var(--navy);
+  line-height: 1.15;
+}
+
+.admin-kpi span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.admin-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 8px 24px rgba(10, 42, 94, 0.05);
+}
+
+.admin-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.admin-panel-head h2 {
+  font-size: 20px;
+  color: var(--navy);
+}
+
+.admin-muted {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.admin-search {
+  min-width: 260px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 14px;
+  background: #fbfdff;
+}
+
+.admin-search:focus {
+  outline: none;
+  border-color: var(--sky);
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 12px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.admin-table th {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.user-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.user-cell small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.role-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.role-badge.admin {
+  background: #e6f2ff;
+  color: var(--blue);
+}
+
+.role-badge.user {
+  background: #f1f5f9;
+  color: var(--muted);
+}
+
+.role-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: var(--sky);
+  color: var(--blue);
+}
+
+.role-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .admin-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-kpis {
+    grid-template-columns: 1fr;
+  }
+  .admin-search {
+    width: 100%;
+  }
+}

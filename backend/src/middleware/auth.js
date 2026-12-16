@@ -105,6 +105,7 @@ export function formatProfile(p) {
     id: p.id,
     email: p.email,
     username: p.username,
+    role: p.role || 'user',
     type: p.businessType || '',
     lastView: p.lastView || 'dashboard',
   };
@@ -160,4 +161,13 @@ export async function requireAuth(req, res, next) {
     console.error('[BizFlow] Auth error:', err);
     res.status(500).json({ error: 'Authentication check failed' });
   }
+}
+
+export async function requireAdmin(req, res, next) {
+  return requireAuth(req, res, () => {
+    if (req.profile?.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+    next();
+  });
 }

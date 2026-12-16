@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BizFlow Admin – Portal</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-body">
+
+<!-- ADMIN LOGIN VIEW -->
+<main id="adminLoginView" class="admin-auth-wrap">
+ <div class="admin-login-card">
+  <div class="admin-brand">
+   <span class="logo-crop"><img src="logo.png" alt="BizFlow"></span>
+   <span class="admin-pill">Admin Portal</span>
+  </div>
+  <h1>Admin Sign In</h1>
+  <p class="admin-sub">Sign in with an administrator account to view platform analytics and manage users.</p>
+
+  <form id="adminLoginForm" class="admin-form" novalidate>
+   <label for="aEmail">Admin Email</label>
+   <input id="aEmail" type="email" autocomplete="email" placeholder="admin@example.com" required>
+
+   <label for="aPass">Password</label>
+   <input id="aPass" type="password" autocomplete="current-password" placeholder="••••••••" required>
+
+   <div class="form-err" id="aErr" role="alert"></div>
+
+   <button class="btn admin-submit" type="submit" id="aSubmit">Sign In to Admin</button>
+  </form>
+
+  <div class="admin-footer-links">
+   <a href="index.html">← Back to BizFlow</a>
+  </div>
+ </div>
+</main>
+
+<!-- ADMIN DASHBOARD VIEW -->
+<div id="adminDashView" class="admin-dash" hidden>
+ <header class="admin-header">
+  <div class="admin-header-inner">
+   <div class="admin-header-left">
+    <a href="index.html" class="logo" aria-label="BizFlow home">
+     <span class="logo-badge"><span class="logo-crop"><img src="logo.png" alt="BizFlow"></span></span>
+    </a>
+    <span class="admin-pill">Admin</span>
+   </div>
+   <div class="admin-header-right">
+    <span class="admin-who" id="adminWho"></span>
+    <button type="button" class="admin-btn-ghost" id="adminRefresh">Refresh</button>
+    <a href="index.html" class="admin-btn-ghost">Main App</a>
+    <button type="button" class="admin-btn-danger" id="adminLogout">Logout</button>
+   </div>
+  </div>
+ </header>
+
+ <main class="admin-main">
+  <section class="admin-kpis" aria-label="Platform overview metrics">
+   <article class="admin-kpi">
+    <small>Total Users</small>
+    <b id="kTotalUsers">0</b>
+    <span id="kTotalAdmins">0 admins</span>
+   </article>
+   <article class="admin-kpi">
+    <small>Total Sales Entries</small>
+    <b id="kTotalSales">0</b>
+    <span>Across all accounts</span>
+   </article>
+   <article class="admin-kpi">
+    <small>Platform Revenue</small>
+    <b id="kTotalRevenue">₹ 0</b>
+    <span>Gross sales recorded</span>
+   </article>
+   <article class="admin-kpi">
+    <small>Platform Profit</small>
+    <b id="kTotalProfit">₹ 0</b>
+    <span>Net after item cost</span>
+   </article>
+  </section>
+
+  <section class="admin-panel">
+   <div class="admin-panel-head">
+    <div>
+     <h2>Users &amp; Accounts</h2>
+     <p class="admin-muted">Manage user roles and inspect per-account activity.</p>
+    </div>
+    <input id="userSearch" class="admin-search" type="search" placeholder="Search by name, email, or business...">
+   </div>
+
+   <div class="table-wrap">
+    <table class="admin-table">
+     <thead>
+      <tr>
+       <th>User</th>
+       <th>Business Type</th>
+       <th>Role</th>
+       <th>Sales</th>
+       <th>Revenue</th>
+       <th>Joined</th>
+       <th>Action</th>
+      </tr>
+     </thead>
+     <tbody id="adminUsersBody">
+      <tr><td colspan="7" class="empty">Loading users...</td></tr>
+     </tbody>
+    </table>
+   </div>
+  </section>
+ </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
