@@ -549,5 +549,8 @@ section[id]{scroll-margin-top:72px}
 .blocked-ico{width:54px;height:54px;margin:0 auto 14px;border-radius:16px;background:#fff1f2;border:1px solid #fecdd3;display:flex;align-items:center;justify-content:center}
 .blocked-ico svg{width:26px;height:26px;stroke:var(--red);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .blocked-msg{font-size:14.5px;color:var(--muted);margin:10px 0 8px}
-.blocked-user{font-size:13px;color:var(--navy2);font-weight:600;margin-bottom:18px}
+.blocked-user{font-size:13px;color:var(--navy2);font-weight:600;margin-bottom:14px}
+.blocked-contact{background:#f4f8fd;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:18px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.blocked-contact a{color:var(--blue);font-weight:600;word-break:break-all}
+.blocked-contact a:hover{text-decoration:underline}
 .blocked-logout-btn{width:100%;justify-content:center}
