@@ -9,6 +9,13 @@ import {
   resolveAuthUser,
   setAuthCookies,
 } from '../middleware/auth.js';
+import {
+  adminAuthLimiter,
+  authLimiter,
+  getClientIp,
+  securityAudit,
+} from '../middleware/security.js';
+import { isOriginAllowed } from '../app.js';
 
 const router = Router();
 
@@ -35,21 +42,21 @@ router.get('/me', async (req, res) => {
   }
 });
 
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
   try {
     if (!checkConfig(res)) return;
     const username = String(req.body?.username || '').trim();
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
 
-    if (username.length < 3) {
-      return res.status(400).json({ error: 'Username must be at least 3 characters.' });
+    if (username.length < 3 || username.length > 50) {
+      return res.status(400).json({ error: 'Username must be between 3 and 50 characters.' });
     }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
     }
 
     const supabase = createSupabaseClient();
@@ -104,8 +111,8 @@ async function signInWithCredentials(req, res) {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
 
-  if (!email || !password) {
-    res.status(400).json({ error: 'Enter both email and password.' });
+  if (!email || !password || email.length > 254 || password.length > 128) {
+    res.status(400).json({ error: 'Enter a valid email and password.' });
     return null;
   }
 
@@ -121,7 +128,7 @@ async function signInWithCredentials(req, res) {
   return { session: data.session, profile };
 }
 
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   try {
     const result = await signInWithCredentials(req, res);
     if (!result) return;
@@ -137,13 +144,23 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.post('/admin/login', async (req, res) => {
+router.post('/admin/login', adminAuthLimiter, async (req, res) => {
   try {
     const result = await signInWithCredentials(req, res);
-    if (!result) return;
+    if (!result) {
+      securityAudit('ADMIN_LOGIN_FAILED', {
+        email: String(req.body?.email || '').trim().toLowerCase().slice(0, 120),
+        ip: getClientIp(req),
+      });
+      return;
+    }
 
     if (result.profile?.role !== 'admin') {
       clearAuthCookies(res);
+      securityAudit('ADMIN_LOGIN_NON_ADMIN', {
+        email: result.profile?.email,
+        ip: getClientIp(req),
+      });
       return res.status(403).json({ error: 'This account does not have admin privileges.' });
     }
 
@@ -171,19 +188,21 @@ router.post('/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', authLimiter, async (req, res) => {
   try {
     if (!checkConfig(res)) return;
     const email = String(req.body?.email || '').trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
 
-    const appUrl = process.env.APP_URL || req.headers.origin || `${req.protocol}://${req.get('host')}`;
+    const origin = isOriginAllowed(req.headers.origin) ? req.headers.origin : '';
+    const appUrl = process.env.APP_URL?.trim() || origin || undefined;
     const supabase = createSupabaseClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: appUrl,
-    });
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email,
+      appUrl ? { redirectTo: appUrl } : undefined
+    );
 
     if (error) {
       return res.status(400).json({ error: error.message });
@@ -199,7 +218,7 @@ router.post('/forgot-password', async (req, res) => {
   }
 });
 
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', authLimiter, async (req, res) => {
   try {
     if (!checkConfig(res)) return;
     const accessToken = String(req.body?.accessToken || '');
@@ -209,8 +228,8 @@ router.post('/reset-password', async (req, res) => {
     if (!accessToken || !refreshToken) {
       return res.status(400).json({ error: 'Invalid or expired reset link.' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
     }
 
     const supabase = createSupabaseClient();

@@ -49,6 +49,13 @@ async function api(path, opts = {}){
   const isJson = (res.headers.get('content-type') || '').includes('application/json');
   const data = isJson ? await res.json().catch(() => ({})) : {};
   if (!res.ok){
+    if (res.status === 403 && data.code === 'ACCESS_REVOKED' && typeof showAccessBlocked === 'function') {
+      if (authUser) {
+        authUser.hasAccess = false;
+        authUser.effectiveStatus = data.effectiveStatus || 'revoked';
+      }
+      showAccessBlocked(authUser || { effectiveStatus: data.effectiveStatus || 'revoked' });
+    }
     if (!isJson && !API_BASE) {
       throw new Error('Backend API URL is not set. Add window.BIZFLOW_API_URL in frontend/config.js.');
     }

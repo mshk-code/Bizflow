@@ -103,8 +103,8 @@ router.patch('/profile', async (req, res) => {
 router.post('/sales', async (req, res) => {
   try {
     const rawItems = Array.isArray(req.body?.items) ? req.body.items : [req.body];
-    if (!rawItems.length) {
-      return res.status(400).json({ error: 'Provide at least one sale item.' });
+    if (!rawItems.length || rawItems.length > 100) {
+      return res.status(400).json({ error: 'Provide between 1 and 100 sale items per request.' });
     }
 
     const toInsert = [];
@@ -114,8 +114,21 @@ router.post('/sales', async (req, res) => {
       const cost = Number(item?.cost ?? 0);
       const qty = Math.round(Number(item?.qty ?? 1));
 
-      if (!name || !Number.isFinite(price) || price <= 0 || !Number.isFinite(cost) || cost < 0 || !Number.isFinite(qty) || qty <= 0) {
-        return res.status(400).json({ error: 'Each sale must have a valid name, price > 0, cost >= 0, and qty >= 1.' });
+      if (
+        !name ||
+        !Number.isFinite(price) ||
+        price <= 0 ||
+        price > 1e9 ||
+        !Number.isFinite(cost) ||
+        cost < 0 ||
+        cost > 1e9 ||
+        !Number.isFinite(qty) ||
+        qty <= 0 ||
+        qty > 100000
+      ) {
+        return res.status(400).json({
+          error: 'Each sale must have a valid name, price (0–1B), cost (>= 0), and qty (1–100,000).',
+        });
       }
 
       toInsert.push({
@@ -174,8 +187,22 @@ router.delete('/sales/:id', async (req, res) => {
 
 router.put('/calculator', async (req, res) => {
   try {
-    const mats = Array.isArray(req.body?.mats) ? req.body.mats : [];
-    const f = req.body?.f && typeof req.body.f === 'object' ? req.body.f : {};
+    const rawMats = Array.isArray(req.body?.mats) ? req.body.mats.slice(0, 100) : [];
+    const mats = rawMats.map((m) => ({
+      n: String(m?.n || '').slice(0, 120),
+      p: Number.isFinite(Number(m?.p)) ? Math.max(0, Math.min(1e9, Number(m.p))) : 0,
+      b: Number.isFinite(Number(m?.b)) ? Math.max(0, Math.min(1e7, Number(m.b))) : 0,
+      u: Number.isFinite(Number(m?.u)) ? Math.max(0, Math.min(1e7, Number(m.u))) : '',
+    }));
+
+    const rawF = req.body?.f && typeof req.body.f === 'object' ? req.body.f : {};
+    const f = {};
+    for (const [k, v] of Object.entries(rawF)) {
+      if (typeof k !== 'string' || k.length > 40) continue;
+      if (typeof v === 'string') f[k] = v.slice(0, 100);
+      else if (typeof v === 'number' && Number.isFinite(v)) f[k] = v;
+      else if (typeof v === 'boolean') f[k] = v;
+    }
 
     await db
       .insert(schema.calculatorConfigs)

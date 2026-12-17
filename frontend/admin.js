@@ -66,6 +66,12 @@ async function api(path, opts = {}) {
   const isJson = (res.headers.get('content-type') || '').includes('application/json');
   const data = isJson ? await res.json().catch(() => ({})) : {};
   if (!res.ok) {
+    if ((res.status === 401 || res.status === 403) && path.startsWith('/api/admin')) {
+      saveTokens(null);
+      adminUser = null;
+      allUsers = [];
+      showLogin(data.error || 'Admin session expired or unauthorized.');
+    }
     if (!isJson && !API_BASE) {
       throw new Error('Backend API URL is not set. Add window.BIZFLOW_API_URL in frontend/config.js.');
     }

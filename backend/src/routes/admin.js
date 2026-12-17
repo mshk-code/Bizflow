@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { computeAccess, formatProfile, requireAdmin } from '../middleware/auth.js';
+import { getClientIp, securityAudit } from '../middleware/security.js';
 
 const router = Router();
 const VALID_ROLES = new Set(['user', 'admin']);
@@ -111,6 +112,16 @@ router.patch('/users/:id/role', async (req, res) => {
       return res.status(400).json({ error: 'You cannot remove your own admin role.' });
     }
 
+    if (role !== 'admin') {
+      const adminCountRows = await db
+        .select({ count: sql`count(*)::int` })
+        .from(schema.profiles)
+        .where(eq(schema.profiles.role, 'admin'));
+      if (Number(adminCountRows[0]?.count || 0) <= 1) {
+        return res.status(400).json({ error: 'Cannot demote the last remaining admin.' });
+      }
+    }
+
     const updated = await db
       .update(schema.profiles)
       .set({ role, updatedAt: new Date() })
@@ -120,6 +131,13 @@ router.patch('/users/:id/role', async (req, res) => {
     if (!updated.length) {
       return res.status(404).json({ error: 'User not found.' });
     }
+
+    securityAudit('ADMIN_ROLE_CHANGED', {
+      by: req.profile.email,
+      targetId,
+      role,
+      ip: getClientIp(req),
+    });
 
     res.json({ user: formatProfile(updated[0]) });
   } catch (err) {
@@ -168,6 +186,14 @@ router.patch('/users/:id/access', async (req, res) => {
     if (!updated.length) {
       return res.status(404).json({ error: 'User not found.' });
     }
+
+    securityAudit('ADMIN_ACCESS_CHANGED', {
+      by: req.profile.email,
+      targetId,
+      accessStatus,
+      trialEndsAt: updates.trialEndsAt || null,
+      ip: getClientIp(req),
+    });
 
     res.json({ user: formatProfile(updated[0]) });
   } catch (err) {
