@@ -12,29 +12,117 @@
 
 <!-- ADMIN LOGIN VIEW -->
 <main id="adminLoginView" class="admin-auth-wrap">
- <div class="admin-login-card">
-  <div class="admin-brand">
-   <span class="logo-crop"><img src="logo.png" alt="BizFlow"></span>
-   <span class="admin-pill">Admin Portal</span>
-  </div>
-  <h1>Admin Sign In</h1>
-  <p class="admin-sub">Sign in with an administrator account to view platform analytics and manage users.</p>
+ <div class="admin-auth-shell">
+  <section class="admin-showcase" aria-label="BizFlow Admin overview">
+   <div class="admin-brand">
+    <span class="logo-crop"><img src="logo.png" alt="BizFlow"></span>
+    <span class="admin-pill dark">Admin Portal</span>
+   </div>
+   <h2>Manage BizFlow with <span>Confidence.</span></h2>
+   <p class="admin-showcase-sub">Centralized governance, real-time platform metrics, and role-based access control for your workspace.</p>
 
-  <form id="adminLoginForm" class="admin-form" novalidate>
-   <label for="aEmail">Admin Email</label>
-   <input id="aEmail" type="email" autocomplete="email" placeholder="admin@example.com" required>
+   <ul class="admin-highlights">
+    <li>
+     <span class="hl-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 5-3.5 9.5-7 10-3.5-.5-7-5-7-10V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+     </span>
+     <div>
+      <b>Role-Verified Security</b>
+      <small>Authenticated via Supabase Auth with strict admin role enforcement.</small>
+     </div>
+    </li>
+    <li>
+     <span class="hl-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+     </span>
+     <div>
+      <b>Platform-Wide Analytics</b>
+      <small>Track total users, sales entries, gross revenue, and net profit.</small>
+     </div>
+    </li>
+    <li>
+     <span class="hl-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+     </span>
+     <div>
+      <b>Account Governance</b>
+      <small>Search registered businesses and manage administrator privileges.</small>
+     </div>
+    </li>
+   </ul>
+  </section>
 
-   <label for="aPass">Password</label>
-   <input id="aPass" type="password" autocomplete="current-password" placeholder="••••••••" required>
+  <section class="admin-login-card" aria-label="Admin authentication">
+   <form id="adminLoginForm" class="admin-form" novalidate>
+    <div class="admin-card-head">
+     <span class="admin-pill">Secure Sign In</span>
+     <h1>Admin Sign In</h1>
+     <p class="admin-sub">Enter your administrator credentials to continue.</p>
+    </div>
 
-   <div class="form-err" id="aErr" role="alert"></div>
+    <label for="aEmail">Admin Email</label>
+    <input id="aEmail" type="email" autocomplete="email" placeholder="admin@example.com" required>
 
-   <button class="btn admin-submit" type="submit" id="aSubmit">Sign In to Admin</button>
-  </form>
+    <label for="aPass">Password</label>
+    <div class="pass-wrap">
+     <input id="aPass" type="password" autocomplete="current-password" placeholder="••••••••" required>
+     <button type="button" class="pass-toggle" id="aPassToggle" aria-label="Show password" aria-pressed="false">
+      <svg class="ico-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      <svg class="ico-eye-off" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+     </button>
+    </div>
 
-  <div class="admin-footer-links">
-   <a href="index.html">← Back to BizFlow</a>
-  </div>
+    <div class="admin-form-row">
+     <label class="remember-chk">
+      <input type="checkbox" id="aRemember">
+      <span>Remember email</span>
+     </label>
+     <button type="button" class="admin-text-btn" id="aForgotLink">Forgot password?</button>
+    </div>
+
+    <div class="form-err" id="aErr" role="alert"></div>
+
+    <button class="btn admin-submit" type="submit" id="aSubmit">Sign In to Admin</button>
+   </form>
+
+   <form id="adminForgotForm" class="admin-form" novalidate hidden>
+    <div class="admin-card-head">
+     <span class="admin-pill">Password Recovery</span>
+     <h1>Reset Password</h1>
+     <p class="admin-sub">Enter your admin email and we will send a password reset link.</p>
+    </div>
+
+    <label for="afEmail">Admin Email</label>
+    <input id="afEmail" type="email" autocomplete="email" placeholder="admin@example.com" required>
+
+    <div class="form-err" id="afErr" role="alert"></div>
+
+    <button class="btn admin-submit" type="submit" id="afSubmit">Send Reset Link</button>
+    <p class="admin-alt-link"><a href="#" id="aBackLogin">← Back to Admin Sign In</a></p>
+   </form>
+
+   <form id="adminResetForm" class="admin-form" novalidate hidden>
+    <div class="admin-card-head">
+     <span class="admin-pill">Password Recovery</span>
+     <h1>Choose New Password</h1>
+     <p class="admin-sub">Set a new password for your BizFlow administrator account.</p>
+    </div>
+
+    <label for="arPass">New Password</label>
+    <input id="arPass" type="password" autocomplete="new-password" placeholder="At least 6 characters" required>
+
+    <label for="arPass2">Confirm New Password</label>
+    <input id="arPass2" type="password" autocomplete="new-password" placeholder="Repeat password" required>
+
+    <div class="form-err" id="arErr" role="alert"></div>
+
+    <button class="btn admin-submit" type="submit" id="arSubmit">Update Password</button>
+   </form>
+
+   <div class="admin-footer-links">
+    <a href="index.html">← Back to BizFlow</a>
+   </div>
+  </section>
  </div>
 </main>
 

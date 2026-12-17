@@ -11,8 +11,10 @@ const esc = (s) =>
   }[c]));
 
 const TOKEN_KEY = 'bf_session_tokens';
+const REMEMBER_EMAIL_KEY = 'bf_admin_remember_email';
 let adminUser = null;
 let allUsers = [];
+let recoveryTokens = null;
 
 const API_BASE = (() => {
   const configured = (window.BIZFLOW_API_URL || '').trim().replace(/\/+$/, '');
@@ -79,10 +81,43 @@ function toast(msg) {
   setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-function showLogin(errMsg = '') {
+function showAuthForm(mode = 'login') {
+  $('adminLoginForm').hidden = mode !== 'login';
+  $('adminForgotForm').hidden = mode !== 'forgot';
+  $('adminResetForm').hidden = mode !== 'reset';
+  $('aErr').textContent = '';
+  $('afErr').textContent = '';
+  $('arErr').textContent = '';
+}
+
+function loadRememberedEmail() {
+  try {
+    const saved = localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
+    if (saved) {
+      $('aEmail').value = saved;
+      $('aRemember').checked = true;
+    }
+  } catch {}
+}
+
+function persistRememberedEmail(email) {
+  try {
+    if ($('aRemember').checked && email) {
+      localStorage.setItem(REMEMBER_EMAIL_KEY, email);
+    } else {
+      localStorage.removeItem(REMEMBER_EMAIL_KEY);
+    }
+  } catch {}
+}
+
+function showLogin(errMsg = '', mode = 'login') {
   $('adminDashView').hidden = true;
   $('adminLoginView').hidden = false;
-  $('aErr').textContent = errMsg;
+  showAuthForm(mode);
+  if (mode === 'login') {
+    loadRememberedEmail();
+    $('aErr').textContent = errMsg;
+  }
 }
 
 function showDashboard() {
@@ -165,6 +200,27 @@ async function loadOverview() {
   filterUsers();
 }
 
+$('aPassToggle').addEventListener('click', () => {
+  const input = $('aPass');
+  const btn = $('aPassToggle');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-pressed', String(show));
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  btn.querySelector('.ico-eye').hidden = show;
+  btn.querySelector('.ico-eye-off').hidden = !show;
+});
+
+$('aForgotLink').addEventListener('click', () => {
+  showAuthForm('forgot');
+  $('afEmail').value = $('aEmail').value.trim();
+});
+
+$('aBackLogin').addEventListener('click', (e) => {
+  e.preventDefault();
+  showAuthForm('login');
+});
+
 $('adminLoginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('aEmail').value.trim().toLowerCase();
@@ -177,7 +233,9 @@ $('adminLoginForm').addEventListener('submit', async (e) => {
   }
 
   const btn = $('aSubmit');
+  const origText = btn.textContent;
   btn.disabled = true;
+  btn.textContent = 'Signing in...';
   errEl.textContent = '';
 
   try {
@@ -185,9 +243,14 @@ $('adminLoginForm').addEventListener('submit', async (e) => {
       method: 'POST',
       body: { email, password },
     });
+    persistRememberedEmail(email);
     if (data.session) saveTokens(data.session);
     adminUser = data.user;
     e.target.reset();
+    $('aPass').type = 'password';
+    $('aPassToggle').setAttribute('aria-pressed', 'false');
+    $('aPassToggle').querySelector('.ico-eye').hidden = false;
+    $('aPassToggle').querySelector('.ico-eye-off').hidden = true;
     showDashboard();
     await loadOverview();
     toast(`Welcome, ${adminUser.username}`);
@@ -195,6 +258,91 @@ $('adminLoginForm').addEventListener('submit', async (e) => {
     errEl.textContent = err.message;
   } finally {
     btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+$('adminForgotForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('afEmail').value.trim().toLowerCase();
+  const errEl = $('afErr');
+  if (!/^\S+@\S+\.\S+$/.test(email)) {
+    errEl.textContent = 'Enter a valid email address.';
+    return;
+  }
+
+  const btn = $('afSubmit');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+  errEl.textContent = '';
+
+  try {
+    const data = await api('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    });
+    e.target.reset();
+    showAuthForm('login');
+    $('aEmail').value = email;
+    toast(data.message || 'Password reset link sent.');
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+$('adminResetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const p1 = $('arPass').value;
+  const p2 = $('arPass2').value;
+  const errEl = $('arErr');
+  if (p1.length < 6) {
+    errEl.textContent = 'New password must be at least 6 characters.';
+    return;
+  }
+  if (p1 !== p2) {
+    errEl.textContent = 'Passwords do not match.';
+    return;
+  }
+  if (!recoveryTokens) {
+    errEl.textContent = 'Invalid or expired reset link.';
+    return;
+  }
+
+  const btn = $('arSubmit');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Updating...';
+  errEl.textContent = '';
+
+  try {
+    const data = await api('/api/auth/reset-password', {
+      method: 'POST',
+      body: { ...recoveryTokens, password: p1 },
+    });
+    recoveryTokens = null;
+    history.replaceState(null, '', location.pathname + location.search);
+    e.target.reset();
+
+    if (data.user?.role !== 'admin') {
+      saveTokens(null);
+      showLogin('Password updated, but this account does not have admin privileges.');
+      return;
+    }
+
+    if (data.session) saveTokens(data.session);
+    adminUser = data.user;
+    showDashboard();
+    await loadOverview();
+    toast('Password updated!');
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
   }
 });
 
@@ -240,6 +388,20 @@ $('adminLogout').addEventListener('click', async () => {
 });
 
 (async function initAdmin() {
+  const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+  if (
+    hashParams.get('type') === 'recovery' &&
+    hashParams.get('access_token') &&
+    hashParams.get('refresh_token')
+  ) {
+    recoveryTokens = {
+      accessToken: hashParams.get('access_token'),
+      refreshToken: hashParams.get('refresh_token'),
+    };
+    showLogin('', 'reset');
+    return;
+  }
+
   try {
     const data = await api('/api/auth/me');
     if (data.user?.role === 'admin') {

@@ -10,28 +10,137 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 28px 20px;
+  position: relative;
+  overflow: hidden;
   background:
     radial-gradient(circle at 80% 20%, rgba(30, 195, 245, 0.35), transparent 48%),
-    radial-gradient(circle at 15% 85%, rgba(30, 144, 255, 0.22), transparent 45%),
+    radial-gradient(circle at 15% 85%, rgba(30, 144, 255, 0.25), transparent 45%),
     linear-gradient(135deg, #04122b 0%, #0a2a5e 55%, #0b5cad 100%);
+}
+
+.admin-auth-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.45;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 52px 52px;
+  -webkit-mask-image: radial-gradient(circle at 65% 40%, #000, transparent 72%);
+  mask-image: radial-gradient(circle at 65% 40%, #000, transparent 72%);
+}
+
+.admin-auth-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 980px;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.admin-showcase {
+  padding: 28px 26px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  box-shadow: 0 24px 60px rgba(2, 10, 30, 0.28);
+}
+
+.admin-showcase h2 {
+  font-size: clamp(28px, 3.6vw, 38px);
+  line-height: 1.12;
+  letter-spacing: -0.6px;
+  margin-bottom: 12px;
+}
+
+.admin-showcase h2 span {
+  background: linear-gradient(90deg, #5fe0ff, #1e90ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.admin-showcase-sub {
+  font-size: 15px;
+  color: #c4d6ee;
+  margin-bottom: 24px;
+}
+
+.admin-highlights {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-highlights li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.hl-ico {
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(30, 195, 245, 0.16);
+  border: 1px solid rgba(95, 224, 255, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hl-ico svg {
+  width: 18px;
+  height: 18px;
+  stroke: #5fe0ff;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.admin-highlights b {
+  display: block;
+  font-size: 14px;
+  color: #fff;
+  margin-bottom: 2px;
+}
+
+.admin-highlights small {
+  display: block;
+  font-size: 12.5px;
+  color: #b7cde8;
+  line-height: 1.4;
 }
 
 .admin-login-card {
   width: 100%;
-  max-width: 420px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 22px;
   padding: 34px 30px;
-  box-shadow: 0 24px 60px rgba(2, 10, 30, 0.35);
+  box-shadow: 0 24px 60px rgba(2, 10, 30, 0.38);
 }
 
 .admin-brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .admin-brand .logo-crop {
@@ -43,13 +152,23 @@
   align-items: center;
   padding: 4px 11px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
   text-transform: uppercase;
   color: var(--blue);
   background: #e6f2ff;
   border: 1px solid #c5dffb;
+}
+
+.admin-pill.dark {
+  color: #7ee3ff;
+  background: rgba(30, 195, 245, 0.14);
+  border-color: rgba(95, 224, 255, 0.35);
+}
+
+.admin-card-head .admin-pill {
+  margin-bottom: 10px;
 }
 
 .admin-login-card h1 {
@@ -57,13 +176,13 @@
   line-height: 1.2;
   color: var(--navy);
   letter-spacing: -0.4px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .admin-sub {
   font-size: 14px;
   color: var(--muted);
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .admin-form {
@@ -78,7 +197,9 @@
   margin: 10px 0 5px;
 }
 
-.admin-form input {
+.admin-form input[type="email"],
+.admin-form input[type="password"],
+.admin-form input[type="text"] {
   width: 100%;
   padding: 11px 13px;
   border: 1px solid var(--line);
@@ -93,6 +214,101 @@
   outline: none;
   border-color: var(--sky);
   box-shadow: 0 0 0 3px rgba(30, 144, 255, 0.15);
+}
+
+.pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pass-wrap input {
+  padding-right: 44px;
+}
+
+.pass-toggle {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: 0;
+  padding: 6px;
+  cursor: pointer;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+.pass-toggle:hover {
+  color: var(--blue);
+  background: #eff6ff;
+}
+
+.pass-toggle svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.admin-form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.remember-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 !important;
+  font-size: 13px;
+  font-weight: 500 !important;
+  color: var(--muted) !important;
+  cursor: pointer;
+  user-select: none;
+}
+
+.remember-chk input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.admin-text-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.admin-text-btn:hover {
+  text-decoration: underline;
+}
+
+.admin-alt-link {
+  text-align: center;
+  margin-top: 14px;
+  font-size: 13.5px;
+}
+
+.admin-alt-link a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.admin-alt-link a:hover {
+  text-decoration: underline;
 }
 
 .admin-form .form-err {
@@ -349,6 +565,13 @@
 }
 
 @media (max-width: 900px) {
+  .admin-auth-shell {
+    grid-template-columns: 1fr;
+    max-width: 460px;
+  }
+  .admin-login-card {
+    order: -1;
+  }
   .admin-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
