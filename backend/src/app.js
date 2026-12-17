@@ -4,7 +4,12 @@ import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.js';
 import bizRoutes from './routes/biz.js';
 import adminRoutes from './routes/admin.js';
-import { generalApiLimiter, securityHeaders } from './middleware/security.js';
+import {
+  adminApiLimiter,
+  generalApiLimiter,
+  requireJsonContentType,
+  securityHeaders,
+} from './middleware/security.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -71,6 +76,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/api', requireJsonContentType);
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use('/api', generalApiLimiter);
@@ -92,7 +98,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminApiLimiter, adminRoutes);
 app.use('/api', bizRoutes);
 
 app.use('/api', (_req, res) => {

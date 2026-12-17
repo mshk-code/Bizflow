@@ -1,5 +1,8 @@
 import { Router } from 'express';
+import { sql } from 'drizzle-orm';
+import { db, schema } from '../db/index.js';
 import { createSupabaseClient } from '../lib/supabase.js';
+import { getUserBootstrapData } from './biz.js';
 import {
   checkConfig,
   clearAuthCookies,
@@ -43,6 +46,16 @@ router.get('/me', async (req, res) => {
   }
 });
 
+function canonicalEmail(email) {
+  const [local, domain] = email.toLowerCase().split('@');
+  if (!local || !domain) return email.toLowerCase();
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    const cleanLocal = local.split('+')[0].replace(/\./g, '');
+    return `${cleanLocal}@gmail.com`;
+  }
+  return `${local}@${domain}`;
+}
+
 router.post('/register', authLimiter, async (req, res) => {
   try {
     if (!checkConfig(res)) return;
@@ -58,6 +71,38 @@ router.post('/register', authLimiter, async (req, res) => {
     }
     if (password.length < 6 || password.length > 128) {
       return res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+    }
+
+    const existingUsername = await db
+      .select({ id: schema.profiles.id })
+      .from(schema.profiles)
+      .where(sql`lower(${schema.profiles.username}) = ${username.toLowerCase()}`)
+      .limit(1);
+
+    if (existingUsername.length) {
+      return res.status(409).json({ error: 'This username is already taken. Please choose another.' });
+    }
+
+    const existingEmail = await db
+      .select({ id: schema.profiles.id })
+      .from(schema.profiles)
+      .where(sql`lower(${schema.profiles.email}) = ${email}`)
+      .limit(1);
+
+    if (existingEmail.length) {
+      return res.status(409).json({ error: 'This email is already registered. Please sign in.' });
+    }
+
+    if (email.endsWith('@gmail.com') || email.endsWith('@googlemail.com')) {
+      const targetCanon = canonicalEmail(email);
+      const gmailRows = await db
+        .select({ email: schema.profiles.email })
+        .from(schema.profiles)
+        .where(sql`lower(${schema.profiles.email}) like '%@gmail.com' OR lower(${schema.profiles.email}) like '%@googlemail.com'`);
+
+      if (gmailRows.some((r) => canonicalEmail(r.email) === targetCanon)) {
+        return res.status(409).json({ error: 'This Gmail account is already registered. Please sign in.' });
+      }
     }
 
     const supabase = createSupabaseClient();
@@ -88,10 +133,12 @@ router.post('/register', authLimiter, async (req, res) => {
 
     if (data.session) {
       setAuthCookies(res, data.session);
+      const boot = profile ? await getUserBootstrapData(profile.id) : { sales: [], monthly: Array(12).fill(0), calculator: null };
       return res.status(201).json({
         user: formatProfile(profile),
         session: formatSession(data.session),
         needsEmailConfirmation: false,
+        ...boot,
       });
     }
 
@@ -135,9 +182,15 @@ router.post('/login', authLimiter, async (req, res) => {
     if (!result) return;
 
     setAuthCookies(res, result.session);
+    const formattedUser = formatProfile(result.profile);
+    const boot = formattedUser.hasAccess
+      ? await getUserBootstrapData(result.profile.id)
+      : { sales: [], monthly: Array(12).fill(0), calculator: null };
+
     res.json({
-      user: formatProfile(result.profile),
+      user: formattedUser,
       session: formatSession(result.session),
+      ...boot,
     });
   } catch (err) {
     console.error('[BizFlow] /auth/login error:', err);
@@ -227,7 +280,7 @@ router.post('/reset-password', authLimiter, async (req, res) => {
     const refreshToken = String(req.body?.refreshToken || '');
     const password = String(req.body?.password || '');
 
-    if (!accessToken || !refreshToken) {
+    if (!accessToken || !refreshToken || accessToken.length > 4096 || refreshToken.length > 4096) {
       return res.status(400).json({ error: 'Invalid or expired reset link.' });
     }
     if (password.length < 6 || password.length > 128) {

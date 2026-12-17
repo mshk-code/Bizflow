@@ -151,20 +151,30 @@ function formatAccessBadge(u) {
     return '<span class="access-badge expired">Trial Expired</span>';
   }
   if (u.trialEndsAt) {
-    const daysLeft = Math.max(
-      1,
-      Math.ceil((new Date(u.trialEndsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
-    );
+    const msLeft = new Date(u.trialEndsAt).getTime() - Date.now();
+    if (msLeft <= 0) {
+      return '<span class="access-badge expired">Trial Expired</span>';
+    }
+    const hoursLeft = msLeft / (60 * 60 * 1000);
+    if (hoursLeft < 1) {
+      const minsLeft = Math.max(1, Math.ceil(msLeft / (60 * 1000)));
+      return `<span class="access-badge trial">Trial · ${minsLeft}m left</span>`;
+    }
+    if (hoursLeft < 24) {
+      return `<span class="access-badge trial">Trial · ${Math.ceil(hoursLeft)}h left</span>`;
+    }
+    const daysLeft = Math.ceil(hoursLeft / 24);
     return `<span class="access-badge trial">Trial · ${daysLeft}d left</span>`;
   }
   return '<span class="access-badge trial">Trial</span>';
 }
 
-function toDateInputValue(iso) {
+function toDateTimeLocalValue(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function renderUsers(list) {
@@ -180,7 +190,7 @@ function renderUsers(list) {
       const isAdmin = u.role === 'admin';
       const locked = isSelf || isAdmin;
       const st = u.effectiveStatus || 'trial';
-      const dateVal = toDateInputValue(u.trialEndsAt);
+      const dateVal = toDateTimeLocalValue(u.trialEndsAt);
       const grantLabel = st === 'revoked' ? 'Unrevoke' : 'Grant';
       return `
         <tr>
@@ -197,7 +207,7 @@ function renderUsers(list) {
             ${
               isAdmin
                 ? '<span class="admin-muted">Never</span>'
-                : `<input type="date" class="trial-date-input" data-uid="${esc(u.id)}" value="${esc(dateVal)}" aria-label="Trial expiry date for ${esc(u.username)}">`
+                : `<input type="datetime-local" class="trial-date-input" data-uid="${esc(u.id)}" value="${esc(dateVal)}" aria-label="Trial expiry date and time for ${esc(u.username)}">`
             }
           </td>
           <td>${fmt(u.salesCount)}</td>
@@ -218,6 +228,7 @@ function renderUsers(list) {
                         ? `<button type="button" class="act-btn revoke" data-uid="${esc(u.id)}" data-access="revoked">Revoke</button>`
                         : ''
                     }
+                    <button type="button" class="act-btn revoke" data-delete-uid="${esc(u.id)}" data-delete-email="${esc(u.email)}">Delete</button>
                   </div>`
             }
           </td>
@@ -432,6 +443,29 @@ $('userSearch').addEventListener('input', filterUsers);
 $('accessFilter').addEventListener('change', filterUsers);
 
 $('adminUsersBody').addEventListener('click', async (e) => {
+  const delBtn = e.target.closest('[data-delete-uid]');
+  if (delBtn && !delBtn.disabled) {
+    const uid = delBtn.dataset.deleteUid;
+    const email = delBtn.dataset.deleteEmail || 'this user';
+    if (!window.confirm(`Permanently delete ${email} and all their sales/calculator data? This cannot be undone.`)) {
+      return;
+    }
+    delBtn.disabled = true;
+    try {
+      const res = await api(`/api/admin/users/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+      await loadOverview();
+      toast(
+        res.authDeleted
+          ? `Deleted ${email} from database & auth`
+          : `Deleted ${email} from database`
+      );
+    } catch (err) {
+      toast(err.message);
+      delBtn.disabled = false;
+    }
+    return;
+  }
+
   const accessBtn = e.target.closest('.act-btn');
   if (!accessBtn || accessBtn.disabled) return;
 
@@ -467,7 +501,12 @@ $('adminUsersBody').addEventListener('change', async (e) => {
   if (!dateInput || !dateInput.value) return;
 
   const uid = dateInput.dataset.uid;
-  const trialEndsAt = dateInput.value;
+  const parsed = new Date(dateInput.value);
+  if (Number.isNaN(parsed.getTime())) {
+    toast('Invalid date and time');
+    return;
+  }
+  const trialEndsAt = parsed.toISOString();
   dateInput.disabled = true;
 
   try {
@@ -476,7 +515,7 @@ $('adminUsersBody').addEventListener('change', async (e) => {
       body: { accessStatus: 'trial', trialEndsAt },
     });
     await loadOverview();
-    toast(`Trial expiry set to ${trialEndsAt}`);
+    toast(`Trial expiry set to ${parsed.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`);
   } catch (err) {
     toast(err.message);
     dateInput.disabled = false;

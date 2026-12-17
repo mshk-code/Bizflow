@@ -323,6 +323,11 @@ section.page.about{max-width:1000px;text-align:center}
 .auth-alt{text-align:center;margin-top:12px;font-size:14px;color:var(--muted)}
 .auth-alt a{color:var(--blue);text-decoration:underline}
 .form-err{color:var(--red);font-size:13px;min-height:18px;margin-top:6px}
+.pass-wrap{position:relative;display:flex;align-items:center}
+.pass-wrap input{width:100%;padding-right:42px}
+.pass-toggle{position:absolute;right:8px;background:none;border:0;padding:6px;cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
+.pass-toggle:hover{color:var(--blue);background:#eff6ff}
+.pass-toggle svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* ---------- DIY CALCULATOR ---------- */
 .calc{display:grid;gap:18px;max-width:900px}

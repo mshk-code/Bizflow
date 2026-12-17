@@ -31,3 +31,21 @@ export function createSupabaseClient(accessToken) {
 
   return createClient(url, anonKey, options);
 }
+
+/**
+ * Optional service-role Supabase client for admin operations (e.g. deleting auth.users).
+ * Returns null if SUPABASE_SERVICE_ROLE_KEY is not configured.
+ */
+export function createSupabaseAdminClient() {
+  const url = process.env.SUPABASE_URL || '';
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!url || !serviceKey) return null;
+
+  return createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}

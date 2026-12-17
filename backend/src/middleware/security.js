@@ -71,6 +71,27 @@ export const adminAuthLimiter = createRateLimiter({
   message: 'Too many admin sign-in attempts. Please wait 15 minutes and try again.',
 });
 
+export const adminApiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyFn: (req) => `admin-api:${getClientIp(req)}`,
+  message: 'Too many admin requests. Please slow down.',
+});
+
+/**
+ * Blocks non-JSON bodies on state-changing routes to prevent form-based CSRF.
+ */
+export function requireJsonContentType(req, res, next) {
+  if (!['POST', 'PATCH', 'PUT'].includes(req.method)) return next();
+  const len = Number(req.headers['content-length'] || 0);
+  if (len === 0 && !req.headers['transfer-encoding']) return next();
+  const ct = String(req.headers['content-type'] || '').toLowerCase();
+  if (!ct.includes('application/json')) {
+    return res.status(415).json({ error: 'Content-Type must be application/json' });
+  }
+  next();
+}
+
 /**
  * Sets defensive HTTP security headers on all API responses.
  */
@@ -79,6 +100,8 @@ export function securityHeaders(req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
 
   if (process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

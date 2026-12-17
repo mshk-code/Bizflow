@@ -3,18 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' http://localhost:3000 https://bizzfloww-api.vercel.app https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>BizFlow – Understand Your Business</title>
 <link rel="preconnect" href="https://bizzfloww-api.vercel.app" crossorigin>
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<!-- OPENING SCREEN -->
-<div id="splash">
- <span class="logo-crop"><img src="logo.png" alt="BizFlow logo"></span>
- <div class="splash-bar"><i></i></div>
-</div>
 
 <header>
  <div class="nav">
@@ -408,8 +403,22 @@
    <h3>Register</h3>
    <label for="rUser">Username</label><input id="rUser" autocomplete="username">
    <label for="rEmail">Email</label><input id="rEmail" type="email" autocomplete="email">
-   <label for="rPass">Password</label><input id="rPass" type="password" autocomplete="new-password">
-   <label for="rPass2">Password Confirmation</label><input id="rPass2" type="password" autocomplete="new-password">
+   <label for="rPass">Password</label>
+   <div class="pass-wrap">
+    <input id="rPass" type="password" autocomplete="new-password">
+    <button type="button" class="pass-toggle" data-toggle-pass="rPass" aria-label="Show password" aria-pressed="false">
+     <svg class="ico-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+     <svg class="ico-eye-off" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+    </button>
+   </div>
+   <label for="rPass2">Password Confirmation</label>
+   <div class="pass-wrap">
+    <input id="rPass2" type="password" autocomplete="new-password">
+    <button type="button" class="pass-toggle" data-toggle-pass="rPass2" aria-label="Show password" aria-pressed="false">
+     <svg class="ico-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+     <svg class="ico-eye-off" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+    </button>
+   </div>
    <div class="form-err" id="rErr"></div>
    <button class="btn" type="submit">Register</button>
    <p class="auth-alt">Or <a href="#" data-auth="login">Sign In</a></p>
@@ -418,7 +427,14 @@
   <form class="auth-form" id="loginForm" novalidate hidden>
    <h3>Login</h3>
    <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email">
-   <label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password">
+   <label for="lPass">Password</label>
+   <div class="pass-wrap">
+    <input id="lPass" type="password" autocomplete="current-password">
+    <button type="button" class="pass-toggle" data-toggle-pass="lPass" aria-label="Show password" aria-pressed="false">
+     <svg class="ico-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+     <svg class="ico-eye-off" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+    </button>
+   </div>
    <div class="form-err" id="lErr"></div>
    <button class="btn" type="submit">Login</button>
    <p class="auth-alt">New here? <a href="#" data-auth="register">Register</a></p>

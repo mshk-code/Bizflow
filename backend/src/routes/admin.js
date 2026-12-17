@@ -3,6 +3,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { computeAccess, formatProfile, invalidateAuthCache, requireAdmin } from '../middleware/auth.js';
 import { getClientIp, securityAudit } from '../middleware/security.js';
+import { createSupabaseAdminClient } from '../lib/supabase.js';
 
 const router = Router();
 const VALID_ROLES = new Set(['user', 'admin']);
@@ -130,7 +131,8 @@ router.patch('/users/:id/access', async (req, res) => {
     if (accessStatus === 'trial') {
       if (trialEndsAtRaw) {
         const parsed = new Date(trialEndsAtRaw);
-        if (Number.isNaN(parsed.getTime())) {
+        const maxFuture = Date.now() + 5 * 365 * 24 * 60 * 60 * 1000;
+        if (Number.isNaN(parsed.getTime()) || parsed.getTime() > maxFuture) {
           return res.status(400).json({ error: 'Invalid trial expiry date.' });
         }
         // If a YYYY-MM-DD date string is passed, set to end of that day in UTC
@@ -168,6 +170,63 @@ router.patch('/users/:id/access', async (req, res) => {
   } catch (err) {
     console.error('[BizFlow] PATCH /api/admin/users/:id/access error:', err);
     res.status(500).json({ error: 'Failed to update user access' });
+  }
+});
+
+/**
+ * DELETE /api/admin/users/:id
+ * Deletes a non-admin user's profile (cascading sales & calculator_configs)
+ * and removes their Supabase Auth account if SUPABASE_SERVICE_ROLE_KEY is set.
+ */
+router.delete('/users/:id', async (req, res) => {
+  try {
+    const targetId = String(req.params.id || '').trim();
+    if (!UUID_RE.test(targetId)) {
+      return res.status(400).json({ error: 'Invalid user ID.' });
+    }
+    if (targetId === req.profile.id) {
+      return res.status(400).json({ error: 'You cannot delete your own account.' });
+    }
+
+    const existing = await db
+      .select()
+      .from(schema.profiles)
+      .where(eq(schema.profiles.id, targetId))
+      .limit(1);
+
+    if (!existing.length) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+    if ((existing[0].role || 'user') === 'admin') {
+      return res.status(403).json({ error: 'Admin accounts cannot be deleted.' });
+    }
+
+    await db.delete(schema.profiles).where(eq(schema.profiles.id, targetId));
+    invalidateAuthCache(null, targetId);
+
+    let authDeleted = false;
+    const supabaseAdmin = createSupabaseAdminClient();
+    if (supabaseAdmin) {
+      const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(targetId);
+      if (authErr) {
+        console.warn('[BizFlow] Supabase auth.admin.deleteUser warning:', authErr.message);
+      } else {
+        authDeleted = true;
+      }
+    }
+
+    securityAudit('ADMIN_USER_DELETED', {
+      by: req.profile.email,
+      targetId,
+      targetEmail: existing[0].email,
+      authDeleted,
+      ip: getClientIp(req),
+    });
+
+    res.json({ ok: true, authDeleted });
+  } catch (err) {
+    console.error('[BizFlow] DELETE /api/admin/users/:id error:', err);
+    res.status(500).json({ error: 'Failed to delete user' });
   }
 });
 

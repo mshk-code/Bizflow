@@ -3,6 +3,13 @@ import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { formatProfile, invalidateAuthCache, requireActiveAccess, requireAuth } from '../middleware/auth.js';
 
+function cleanText(val, maxLen) {
+  return String(val || '')
+    .replace(/[\x00-\x1F\x7F]/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 const router = Router();
 const RESTORABLE_VIEWS = new Set(['dashboard', 'calculator', 'bill']);
 
@@ -42,28 +49,33 @@ async function getUserSalesAndMonthly(userId) {
   };
 }
 
+export async function getUserBootstrapData(userId) {
+  const [{ sales, monthly }, calcRows] = await Promise.all([
+    getUserSalesAndMonthly(userId),
+    db
+      .select()
+      .from(schema.calculatorConfigs)
+      .where(eq(schema.calculatorConfigs.userId, userId))
+      .limit(1),
+  ]);
+
+  return {
+    sales,
+    monthly,
+    calculator: calcRows[0]
+      ? { mats: calcRows[0].materials, f: calcRows[0].settings }
+      : null,
+  };
+}
+
 router.use(requireAuth, requireActiveAccess);
 
 router.get('/bootstrap', async (req, res) => {
   try {
-    const [{ sales, monthly }, calcRows] = await Promise.all([
-      getUserSalesAndMonthly(req.profile.id),
-      db
-        .select()
-        .from(schema.calculatorConfigs)
-        .where(eq(schema.calculatorConfigs.userId, req.profile.id))
-        .limit(1),
-    ]);
-
-    const calc = calcRows[0]
-      ? { mats: calcRows[0].materials, f: calcRows[0].settings }
-      : null;
-
+    const boot = await getUserBootstrapData(req.profile.id);
     res.json({
       user: formatProfile(req.profile),
-      sales,
-      monthly,
-      calculator: calc,
+      ...boot,
     });
   } catch (err) {
     console.error('[BizFlow] GET /api/bootstrap error:', err);
@@ -76,11 +88,11 @@ router.patch('/profile', async (req, res) => {
     const updates = { updatedAt: new Date() };
 
     if (typeof req.body?.businessType === 'string') {
-      const bt = req.body.businessType.trim();
+      const bt = cleanText(req.body.businessType, 100);
       if (!bt) {
         return res.status(400).json({ error: 'Please choose your business type.' });
       }
-      updates.businessType = bt.slice(0, 100);
+      updates.businessType = bt;
     }
 
     if (typeof req.body?.lastView === 'string' && RESTORABLE_VIEWS.has(req.body.lastView)) {
@@ -110,7 +122,7 @@ router.post('/sales', async (req, res) => {
 
     const toInsert = [];
     for (const item of rawItems) {
-      const name = String(item?.name || '').trim();
+      const name = cleanText(item?.name, 160);
       const price = Number(item?.price);
       const cost = Number(item?.cost ?? 0);
       const qty = Math.round(Number(item?.qty ?? 1));
@@ -134,7 +146,7 @@ router.post('/sales', async (req, res) => {
 
       toInsert.push({
         userId: req.profile.id,
-        name: name.slice(0, 160),
+        name,
         price,
         cost,
         qty,
@@ -190,7 +202,7 @@ router.put('/calculator', async (req, res) => {
   try {
     const rawMats = Array.isArray(req.body?.mats) ? req.body.mats.slice(0, 100) : [];
     const mats = rawMats.map((m) => ({
-      n: String(m?.n || '').slice(0, 120),
+      n: cleanText(m?.n, 120),
       p: Number.isFinite(Number(m?.p)) ? Math.max(0, Math.min(1e9, Number(m.p))) : 0,
       b: Number.isFinite(Number(m?.b)) ? Math.max(0, Math.min(1e7, Number(m.b))) : 0,
       u: Number.isFinite(Number(m?.u)) ? Math.max(0, Math.min(1e7, Number(m.u))) : '',
@@ -199,7 +211,7 @@ router.put('/calculator', async (req, res) => {
     const rawF = req.body?.f && typeof req.body.f === 'object' ? req.body.f : {};
     const f = {};
     for (const [k, v] of Object.entries(rawF)) {
-      if (typeof k !== 'string' || k.length > 40) continue;
+      if (typeof k !== 'string' || k.length > 40 || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       if (typeof v === 'string') f[k] = v.slice(0, 100);
       else if (typeof v === 'number' && Number.isFinite(v)) f[k] = v;
       else if (typeof v === 'boolean') f[k] = v;

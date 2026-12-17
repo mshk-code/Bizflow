@@ -190,40 +190,60 @@ function renderTable(){
 }
 function renderAll(){ renderKPIs(); renderChart(); renderRing(); renderTable(); }
 
+// ---------- OPTIMISTIC SALES ADD / DELETE ----------
 $('saleForm').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('fName').value.trim(), price = +$('fPrice').value,
-        cost = +$('fCost').value, qty = +$('fQty').value;
+        cost = +$('fCost').value, qty = Math.max(1, Math.round(+$('fQty').value));
   if (!name || price <= 0 || qty <= 0) return;
-  const btn = e.target.querySelector('button[type="submit"]');
-  btn.disabled = true;
+
+  const prevSales = sales.slice();
+  const prevMonthly = monthly.slice();
+  const tempId = 'tmp-' + Date.now();
+
+  sales.push({ id: tempId, name, price, cost, qty, soldAt: new Date().toISOString() });
+  monthly[11] = (monthly[11] || 0) + price * qty;
+  e.target.reset(); $('fQty').value = 1;
+  renderAll();
+  toast(`Added ${qty} × ${name}`);
+
   try {
     const data = await api('/api/sales', {method: 'POST', body: {name, price, cost, qty}});
     sales = data.sales;
     monthly = data.monthly;
     syncCache();
-    e.target.reset(); $('fQty').value = 1;
-    renderAll();
-    toast(`Added ${qty} × ${name}`);
+    renderTable();
   } catch (err) {
+    sales = prevSales;
+    monthly = prevMonthly;
+    renderAll();
     toast(err.message);
-  } finally {
-    btn.disabled = false;
   }
 });
 $('rows').addEventListener('click', async e => {
   const b = e.target.closest('.del');
   if (!b) return;
-  b.disabled = true;
+  const id = b.dataset.id;
+  if (String(id).startsWith('tmp-')) return;
+
+  const prevSales = sales.slice();
+  const prevMonthly = monthly.slice();
+  const target = sales.find(s => String(s.id) === String(id));
+
+  sales = sales.filter(s => String(s.id) !== String(id));
+  if (target) monthly[11] = Math.max(0, (monthly[11] || 0) - target.price * target.qty);
+  renderAll();
+  toast('Sale removed');
+
   try {
-    const data = await api('/api/sales/' + encodeURIComponent(b.dataset.id), {method: 'DELETE'});
+    const data = await api('/api/sales/' + encodeURIComponent(id), {method: 'DELETE'});
     sales = data.sales;
     monthly = data.monthly;
     syncCache();
-    renderAll();
-    toast('Sale removed');
   } catch (err) {
-    b.disabled = false;
+    sales = prevSales;
+    monthly = prevMonthly;
+    renderAll();
     toast(err.message);
   }
 });
@@ -256,6 +276,20 @@ function closeAuth(){
   document.body.style.overflow = '';
 }
 document.addEventListener('click', e => {
+  const toggle = e.target.closest('[data-toggle-pass]');
+  if (toggle){
+    const input = $(toggle.dataset.togglePass);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    const eye = toggle.querySelector('.ico-eye');
+    const eyeOff = toggle.querySelector('.ico-eye-off');
+    if (eye) eye.hidden = show;
+    if (eyeOff) eyeOff.hidden = !show;
+    return;
+  }
   const a = e.target.closest('[data-auth]');
   if (a){ e.preventDefault(); openAuth(a.dataset.auth); }
   if (e.target.id === 'authModal') closeAuth();
@@ -285,7 +319,7 @@ $('registerForm').addEventListener('submit', async e => {
     if (data.session) saveTokens(data.session);
     authUser = data.user;
     closeAuth();
-    await enterApp();
+    await enterApp(data);
     showTrialWelcome(authUser);
   } catch (ex) {
     err(ex.message);
@@ -305,7 +339,7 @@ $('loginForm').addEventListener('submit', async e => {
     if (data.session) saveTokens(data.session);
     authUser = data.user;
     e.target.reset(); closeAuth();
-    await enterApp();
+    await enterApp(data);
     toast(`Welcome back, ${authUser.username}!`);
   } catch (ex) {
     $('lErr').textContent = ex.message;
@@ -896,7 +930,8 @@ document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
 // ---------- FORGOT / RESET PASSWORD (Supabase Auth) ----------
 let recoveryTokens = null;
 (function(){
-  $('lPass').insertAdjacentHTML('afterend',
+  const lPassWrap = $('lPass').closest('.pass-wrap') || $('lPass');
+  lPassWrap.insertAdjacentHTML('afterend',
     '<button type="button" class="forgot-link" id="forgotLink">Forgot password?</button>');
 
   $('loginForm').insertAdjacentHTML('afterend', `
