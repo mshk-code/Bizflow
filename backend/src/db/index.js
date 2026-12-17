@@ -18,6 +18,9 @@ const isLocalDb =
 const client = connectionString
   ? postgres(connectionString, {
       prepare: false,
+      max: 5,
+      idle_timeout: 20,
+      connect_timeout: 10,
       ...(isLocalDb ? {} : { ssl: 'require' }),
     })
   : null;

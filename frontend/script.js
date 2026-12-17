@@ -8,6 +8,17 @@ let authUser = null;
 let calcSaved = null;
 const currentUser = () => authUser;
 const TOKEN_KEY = 'bf_session_tokens';
+const BOOTSTRAP_CACHE_KEY = 'bf_bootstrap_cache';
+
+function getBootstrapCache(){
+  try { return JSON.parse(localStorage.getItem(BOOTSTRAP_CACHE_KEY)) || null; } catch { return null; }
+}
+function saveBootstrapCache(data){
+  try {
+    if (data && data.user) localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(data));
+    else localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
+  } catch {}
+}
 
 const API_BASE = (() => {
   const configured = (window.BIZFLOW_API_URL || '').trim().replace(/\/+$/, '');
@@ -86,7 +97,18 @@ const TIPS = {
 const DEFAULT_TIP = 'Tip: use the Cost Calculator to find your real cost, then add your sales here.';
 
 // ---------- OPENING SCREEN ----------
-setTimeout(() => { const s = $('splash'); if (s) s.remove(); }, 4000);
+(function initSplash(){
+  const s = $('splash');
+  if (!s) return;
+  let seen = false;
+  try { seen = sessionStorage.getItem('bf_splashed') === '1' || Boolean(getTokens()); } catch {}
+  if (seen) {
+    s.remove();
+    return;
+  }
+  try { sessionStorage.setItem('bf_splashed', '1'); } catch {}
+  setTimeout(() => { if (s.parentNode) s.remove(); }, 850);
+})();
 
 // ---------- CALCULATIONS ----------
 function totals(){
@@ -110,7 +132,7 @@ function lastMonths(n){
 function animate(el, to){
   const from = parseInt(el.textContent.replace(/,/g,'')) || 0, t0 = performance.now();
   (function step(t){
-    const p = Math.min((t - t0) / 600, 1);
+    const p = Math.min((t - t0) / 220, 1);
     el.textContent = fmt(from + (to - from) * p);
     if (p < 1) requestAnimationFrame(step);
   })(t0);
@@ -179,6 +201,7 @@ $('saleForm').addEventListener('submit', async e => {
     const data = await api('/api/sales', {method: 'POST', body: {name, price, cost, qty}});
     sales = data.sales;
     monthly = data.monthly;
+    syncCache();
     e.target.reset(); $('fQty').value = 1;
     renderAll();
     toast(`Added ${qty} × ${name}`);
@@ -196,6 +219,7 @@ $('rows').addEventListener('click', async e => {
     const data = await api('/api/sales/' + encodeURIComponent(b.dataset.id), {method: 'DELETE'});
     sales = data.sales;
     monthly = data.monthly;
+    syncCache();
     renderAll();
     toast('Sale removed');
   } catch (err) {
@@ -255,14 +279,14 @@ $('registerForm').addEventListener('submit', async e => {
     if (data.needsEmailConfirmation){
       showForm('login');
       $('lEmail').value = email;
-      toast(data.message || 'Check your email to confirm, then log in.');
+      toast('Account created with a 14-day free trial! Check your email to confirm, then log in.');
       return;
     }
     if (data.session) saveTokens(data.session);
     authUser = data.user;
     closeAuth();
     await enterApp();
-    toast(`Welcome, ${authUser.username}!`);
+    showTrialWelcome(authUser);
   } catch (ex) {
     err(ex.message);
   } finally {
@@ -305,6 +329,7 @@ drawer.addEventListener('click', e => {
 $('drawerLogout').onclick = async () => {
   await api('/api/auth/logout', {method: 'POST'}).catch(() => {});
   saveTokens(null);
+  saveBootstrapCache(null);
   authUser = null; sales = []; monthly = Array(12).fill(0); calcSaved = null;
   leaveApp();
   toast('Logged out');
@@ -333,6 +358,20 @@ function updateType(){
   $('dashTip').textContent = TIPS[u.type] || DEFAULT_TIP;
 }
 
+function showTrialWelcome(u){
+  const dt = u?.trialEndsAt ? new Date(u.trialEndsAt) : new Date(Date.now() + 14 * 86400000);
+  const formatted = Number.isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  $('trialWelcomeMsg').textContent = `Welcome, ${u?.username || 'there'}! You have been given a 14-day free trial with full access to BizFlow.`;
+  $('trialWelcomeDate').textContent = formatted ? `Free trial active until ${formatted}` : '';
+  $('trialWelcomeModal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+$('trialWelcomeOk').onclick = () => {
+  $('trialWelcomeModal').classList.remove('open');
+  document.body.style.overflow = '';
+};
+
 function showAccessBlocked(u){
   leaveApp();
   const isExpired = u?.effectiveStatus === 'expired';
@@ -348,6 +387,7 @@ function showAccessBlocked(u){
 $('blockedLogout').onclick = async () => {
   await api('/api/auth/logout', {method: 'POST'}).catch(() => {});
   saveTokens(null);
+  saveBootstrapCache(null);
   authUser = null; sales = []; monthly = Array(12).fill(0); calcSaved = null;
   $('accessBlockedModal').classList.remove('open');
   document.body.style.overflow = '';
@@ -355,23 +395,17 @@ $('blockedLogout').onclick = async () => {
   toast('Logged out');
 };
 
-async function enterApp(){
-  if (!currentUser()) return leaveApp();
-  if (currentUser().hasAccess === false) return showAccessBlocked(currentUser());
-  try {
-    const data = await api('/api/bootstrap');
-    authUser = data.user;
-    sales = data.sales || [];
-    monthly = data.monthly || Array(12).fill(0);
-    calcSaved = data.calculator || null;
-  } catch (err) {
-    if (/trial|revoked|access/i.test(err.message)) {
-      return showAccessBlocked(currentUser());
-    }
-    toast(err.message);
-    return leaveApp();
-  }
+function syncCache(){
+  if (authUser) saveBootstrapCache({user: authUser, sales, monthly, calculator: calcSaved});
+}
+
+function applyBootstrap(data){
+  authUser = data.user;
+  sales = data.sales || [];
+  monthly = data.monthly || Array(12).fill(0);
+  calcSaved = data.calculator || null;
   const u = currentUser();
+  if (!u || u.hasAccess === false) return showAccessBlocked(u);
   restoreCalc();
   document.body.classList.add('in-app');
   $('dName').textContent = u.username;
@@ -380,6 +414,22 @@ async function enterApp(){
   updateType();
   const saved = u.lastView;
   showView(u.type ? (RESTORABLE.includes(saved) ? saved : 'dashboard') : 'type');
+}
+
+async function enterApp(prefetched){
+  if (!currentUser() && !prefetched) return leaveApp();
+  if (currentUser()?.hasAccess === false) return showAccessBlocked(currentUser());
+  try {
+    const data = prefetched || await api('/api/bootstrap');
+    saveBootstrapCache(data);
+    applyBootstrap(data);
+  } catch (err) {
+    if (/trial|revoked|access/i.test(err.message)) {
+      return showAccessBlocked(currentUser());
+    }
+    toast(err.message);
+    return leaveApp();
+  }
 }
 function leaveApp(){
   document.body.classList.remove('in-app');
@@ -712,13 +762,28 @@ $('billFile').addEventListener('change', e => {
     $('billPreview').hidden = false;
   }
 });
+let tesseractPromise = null;
+function loadTesseract(){
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractPromise){
+    tesseractPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      sc.onload = () => resolve(window.Tesseract);
+      sc.onerror = () => { tesseractPromise = null; reject(new Error('load failed')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return tesseractPromise;
+}
+
 $('billScan').onclick = async () => {
   if (!billFile) return toast('Please choose a bill photo first');
-  if (!window.Tesseract) return toast('Scanning needs internet. You can type or paste your bill instead.');
   const bar = $('billBar'), txt = $('billProgTxt');
   $('billProg').hidden = false; bar.style.width = '4%'; txt.textContent = 'Starting scanner...';
   $('billScan').disabled = true;
   try {
+    await loadTesseract();
     const res = await Tesseract.recognize(billFile, 'eng', {
       logger: m => {
         if (m.status === 'recognizing text'){ bar.style.width = Math.round(10 + m.progress * 90) + '%'; txt.textContent = 'Reading your bill... ' + Math.round(m.progress * 100) + '%'; }
@@ -934,13 +999,28 @@ renderAuth();
     openAuth('reset');
     return;
   }
+
+  const cached = getTokens() ? getBootstrapCache() : null;
+  if (cached?.user) {
+    applyBootstrap(cached);
+  }
+
   try {
-    const data = await api('/api/auth/me');
-    if (data.user){
-      authUser = data.user;
-      await enterApp();
+    if (getTokens()) {
+      const data = await api('/api/bootstrap');
+      saveBootstrapCache(data);
+      applyBootstrap(data);
+    } else {
+      const data = await api('/api/auth/me');
+      if (data.user){
+        authUser = data.user;
+        await enterApp();
+      }
     }
   } catch {
-    // Backend or .env may not be configured yet; keep public site usable
+    if (cached?.user && !getTokens()) {
+      saveBootstrapCache(null);
+      leaveApp();
+    }
   }
 })();

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
-import { computeAccess, formatProfile, requireAdmin } from '../middleware/auth.js';
+import { computeAccess, formatProfile, invalidateAuthCache, requireAdmin } from '../middleware/auth.js';
 import { getClientIp, securityAudit } from '../middleware/security.js';
 
 const router = Router();
@@ -95,66 +95,22 @@ router.get('/overview', async (_req, res) => {
 
 /**
  * PATCH /api/admin/users/:id/role
- * Promotes or demotes a user between 'user' and 'admin'.
+ * Disabled: admins cannot promote or demote other users' admin roles.
  */
-router.patch('/users/:id/role', async (req, res) => {
-  try {
-    const targetId = String(req.params.id || '').trim();
-    const role = String(req.body?.role || '').trim().toLowerCase();
-
-    if (!UUID_RE.test(targetId)) {
-      return res.status(400).json({ error: 'Invalid user ID.' });
-    }
-    if (!VALID_ROLES.has(role)) {
-      return res.status(400).json({ error: "Role must be 'user' or 'admin'." });
-    }
-    if (targetId === req.profile.id && role !== 'admin') {
-      return res.status(400).json({ error: 'You cannot remove your own admin role.' });
-    }
-
-    if (role !== 'admin') {
-      const adminCountRows = await db
-        .select({ count: sql`count(*)::int` })
-        .from(schema.profiles)
-        .where(eq(schema.profiles.role, 'admin'));
-      if (Number(adminCountRows[0]?.count || 0) <= 1) {
-        return res.status(400).json({ error: 'Cannot demote the last remaining admin.' });
-      }
-    }
-
-    const updated = await db
-      .update(schema.profiles)
-      .set({ role, updatedAt: new Date() })
-      .where(eq(schema.profiles.id, targetId))
-      .returning();
-
-    if (!updated.length) {
-      return res.status(404).json({ error: 'User not found.' });
-    }
-
-    securityAudit('ADMIN_ROLE_CHANGED', {
-      by: req.profile.email,
-      targetId,
-      role,
-      ip: getClientIp(req),
-    });
-
-    res.json({ user: formatProfile(updated[0]) });
-  } catch (err) {
-    console.error('[BizFlow] PATCH /api/admin/users/:id/role error:', err);
-    res.status(500).json({ error: 'Failed to update user role' });
-  }
+router.patch('/users/:id/role', (_req, res) => {
+  res.status(403).json({ error: 'Changing admin roles is disabled.' });
 });
 
 /**
  * PATCH /api/admin/users/:id/access
- * Grants full access, sets/extends a trial, or revokes a user's access.
+ * Grants full access, sets/extends a trial (by days or calendar date), or revokes/unrevokes a user's access.
  */
 router.patch('/users/:id/access', async (req, res) => {
   try {
     const targetId = String(req.params.id || '').trim();
     const accessStatus = String(req.body?.accessStatus || '').trim().toLowerCase();
     const trialDaysRaw = req.body?.trialDays;
+    const trialEndsAtRaw = req.body?.trialEndsAt;
 
     if (!UUID_RE.test(targetId)) {
       return res.status(400).json({ error: 'Invalid user ID.' });
@@ -172,9 +128,21 @@ router.patch('/users/:id/access', async (req, res) => {
     };
 
     if (accessStatus === 'trial') {
-      const days = Number(trialDaysRaw);
-      const validDays = Number.isFinite(days) && days > 0 ? Math.min(days, 365) : 14;
-      updates.trialEndsAt = new Date(Date.now() + validDays * 24 * 60 * 60 * 1000);
+      if (trialEndsAtRaw) {
+        const parsed = new Date(trialEndsAtRaw);
+        if (Number.isNaN(parsed.getTime())) {
+          return res.status(400).json({ error: 'Invalid trial expiry date.' });
+        }
+        // If a YYYY-MM-DD date string is passed, set to end of that day in UTC
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(trialEndsAtRaw).trim())) {
+          parsed.setUTCHours(23, 59, 59, 999);
+        }
+        updates.trialEndsAt = parsed;
+      } else {
+        const days = Number(trialDaysRaw);
+        const validDays = Number.isFinite(days) && days > 0 ? Math.min(days, 365) : 14;
+        updates.trialEndsAt = new Date(Date.now() + validDays * 24 * 60 * 60 * 1000);
+      }
     }
 
     const updated = await db
@@ -187,6 +155,7 @@ router.patch('/users/:id/access', async (req, res) => {
       return res.status(404).json({ error: 'User not found.' });
     }
 
+    invalidateAuthCache(null, targetId);
     securityAudit('ADMIN_ACCESS_CHANGED', {
       by: req.profile.email,
       targetId,

@@ -160,6 +160,13 @@ function formatAccessBadge(u) {
   return '<span class="access-badge trial">Trial</span>';
 }
 
+function toDateInputValue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
 function renderUsers(list) {
   const body = $('adminUsersBody');
   if (!list.length) {
@@ -170,9 +177,11 @@ function renderUsers(list) {
   body.innerHTML = list
     .map((u) => {
       const isSelf = adminUser && u.id === adminUser.id;
-      const nextRole = u.role === 'admin' ? 'user' : 'admin';
-      const roleLabel = u.role === 'admin' ? 'Revoke Admin' : 'Make Admin';
+      const isAdmin = u.role === 'admin';
+      const locked = isSelf || isAdmin;
       const st = u.effectiveStatus || 'trial';
+      const dateVal = toDateInputValue(u.trialEndsAt);
+      const grantLabel = st === 'revoked' ? 'Unrevoke' : 'Grant';
       return `
         <tr>
           <td>
@@ -182,32 +191,35 @@ function renderUsers(list) {
             </div>
           </td>
           <td>${esc(u.businessType || '–')}</td>
-          <td><span class="role-badge ${u.role === 'admin' ? 'admin' : 'user'}">${esc(u.role)}</span></td>
+          <td><span class="role-badge ${isAdmin ? 'admin' : 'user'}">${esc(u.role)}</span></td>
           <td>${formatAccessBadge(u)}</td>
+          <td>
+            ${
+              isAdmin
+                ? '<span class="admin-muted">Never</span>'
+                : `<input type="date" class="trial-date-input" data-uid="${esc(u.id)}" value="${esc(dateVal)}" aria-label="Trial expiry date for ${esc(u.username)}">`
+            }
+          </td>
           <td>${fmt(u.salesCount)}</td>
           <td>${rs(u.revenue)}</td>
-          <td>${formatDate(u.createdAt)}</td>
           <td>
-            <div class="action-group">
-              ${
-                st !== 'active'
-                  ? `<button type="button" class="act-btn grant" data-uid="${esc(u.id)}" data-access="active" ${isSelf ? 'disabled' : ''}>Grant</button>`
-                  : ''
-              }
-              <button type="button" class="act-btn" data-uid="${esc(u.id)}" data-access="trial" data-days="7" ${isSelf ? 'disabled' : ''}>+7d Trial</button>
-              ${
-                st !== 'revoked'
-                  ? `<button type="button" class="act-btn revoke" data-uid="${esc(u.id)}" data-access="revoked" ${isSelf ? 'disabled title="You cannot revoke your own access"' : ''}>Revoke</button>`
-                  : ''
-              }
-              <button
-                type="button"
-                class="role-btn"
-                data-uid="${esc(u.id)}"
-                data-role="${nextRole}"
-                ${isSelf ? 'disabled title="You cannot change your own role"' : ''}
-              >${roleLabel}</button>
-            </div>
+            ${
+              locked
+                ? '<span class="admin-muted">Protected</span>'
+                : `<div class="action-group">
+                    ${
+                      st !== 'active'
+                        ? `<button type="button" class="act-btn grant" data-uid="${esc(u.id)}" data-access="active">${grantLabel}</button>`
+                        : ''
+                    }
+                    <button type="button" class="act-btn" data-uid="${esc(u.id)}" data-access="trial" data-days="7">+7d Trial</button>
+                    ${
+                      st !== 'revoked'
+                        ? `<button type="button" class="act-btn revoke" data-uid="${esc(u.id)}" data-access="revoked">Revoke</button>`
+                        : ''
+                    }
+                  </div>`
+            }
           </td>
         </tr>`;
     })
@@ -236,9 +248,7 @@ function filterUsers() {
   renderUsers(filtered);
 }
 
-async function loadOverview() {
-  $('adminUsersBody').innerHTML = '<tr><td colspan="8" class="empty">Loading users...</td></tr>';
-  const data = await api('/api/admin/overview');
+function renderOverviewData(data) {
   const s = data.stats || {};
   $('kTotalUsers').textContent = fmt(s.totalUsers);
   $('kTotalAdmins').textContent = `${fmt(s.activeUsers)} active · ${fmt(s.trialUsers)} trial · ${fmt(s.blockedUsers)} blocked`;
@@ -247,6 +257,20 @@ async function loadOverview() {
   $('kTotalProfit').textContent = rs(s.totalProfit);
   allUsers = data.users || [];
   filterUsers();
+}
+
+async function loadOverview() {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem('bf_admin_overview') || 'null');
+    if (cached) renderOverviewData(cached);
+    else $('adminUsersBody').innerHTML = '<tr><td colspan="8" class="empty">Loading users...</td></tr>';
+  } catch {
+    $('adminUsersBody').innerHTML = '<tr><td colspan="8" class="empty">Loading users...</td></tr>';
+  }
+
+  const data = await api('/api/admin/overview');
+  try { sessionStorage.setItem('bf_admin_overview', JSON.stringify(data)); } catch {}
+  renderOverviewData(data);
 }
 
 $('aPassToggle').addEventListener('click', () => {
@@ -409,49 +433,53 @@ $('accessFilter').addEventListener('change', filterUsers);
 
 $('adminUsersBody').addEventListener('click', async (e) => {
   const accessBtn = e.target.closest('.act-btn');
-  if (accessBtn && !accessBtn.disabled) {
-    const uid = accessBtn.dataset.uid;
-    const accessStatus = accessBtn.dataset.access;
-    const trialDays = accessBtn.dataset.days ? Number(accessBtn.dataset.days) : undefined;
-    accessBtn.disabled = true;
+  if (!accessBtn || accessBtn.disabled) return;
 
-    try {
-      await api(`/api/admin/users/${encodeURIComponent(uid)}/access`, {
-        method: 'PATCH',
-        body: trialDays ? { accessStatus, trialDays } : { accessStatus },
-      });
-      await loadOverview();
-      toast(
-        accessStatus === 'active'
-          ? 'Full access granted'
-          : accessStatus === 'trial'
-          ? `Trial extended by ${trialDays || 14} days`
-          : 'User access revoked'
-      );
-    } catch (err) {
-      toast(err.message);
-      accessBtn.disabled = false;
-    }
-    return;
-  }
-
-  const btn = e.target.closest('.role-btn');
-  if (!btn || btn.disabled) return;
-
-  const uid = btn.dataset.uid;
-  const role = btn.dataset.role;
-  btn.disabled = true;
+  const uid = accessBtn.dataset.uid;
+  const accessStatus = accessBtn.dataset.access;
+  const trialDays = accessBtn.dataset.days ? Number(accessBtn.dataset.days) : undefined;
+  const wasUnrevoke = accessBtn.textContent.trim() === 'Unrevoke';
+  accessBtn.disabled = true;
 
   try {
-    await api(`/api/admin/users/${encodeURIComponent(uid)}/role`, {
+    await api(`/api/admin/users/${encodeURIComponent(uid)}/access`, {
       method: 'PATCH',
-      body: { role },
+      body: trialDays ? { accessStatus, trialDays } : { accessStatus },
     });
     await loadOverview();
-    toast(`Updated role to ${role}`);
+    toast(
+      wasUnrevoke
+        ? 'Access restored (unrevoked)'
+        : accessStatus === 'active'
+        ? 'Full access granted'
+        : accessStatus === 'trial'
+        ? `Trial extended by ${trialDays || 14} days`
+        : 'User access revoked'
+    );
   } catch (err) {
     toast(err.message);
-    btn.disabled = false;
+    accessBtn.disabled = false;
+  }
+});
+
+$('adminUsersBody').addEventListener('change', async (e) => {
+  const dateInput = e.target.closest('.trial-date-input');
+  if (!dateInput || !dateInput.value) return;
+
+  const uid = dateInput.dataset.uid;
+  const trialEndsAt = dateInput.value;
+  dateInput.disabled = true;
+
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(uid)}/access`, {
+      method: 'PATCH',
+      body: { accessStatus: 'trial', trialEndsAt },
+    });
+    await loadOverview();
+    toast(`Trial expiry set to ${trialEndsAt}`);
+  } catch (err) {
+    toast(err.message);
+    dateInput.disabled = false;
   }
 });
 

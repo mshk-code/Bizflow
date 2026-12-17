@@ -1,6 +1,24 @@
+import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
 import { createSupabaseClient, getSupabaseConfigError } from '../lib/supabase.js';
+
+const AUTH_CACHE_TTL_MS = 30 * 1000;
+const AUTH_CACHE_MAX = 500;
+const authCache = new Map();
+
+function tokenKey(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function invalidateAuthCache(accessToken, userId) {
+  if (accessToken) authCache.delete(tokenKey(accessToken));
+  if (userId) {
+    for (const [k, v] of authCache.entries()) {
+      if (v.user?.id === userId) authCache.delete(k);
+    }
+  }
+}
 
 export const ACCESS_COOKIE = 'bf_access_token';
 const TRIAL_DAYS = 14;
@@ -151,6 +169,12 @@ export async function resolveAuthUser(req, res) {
   const supabase = createSupabaseClient();
 
   if (accessToken) {
+    const key = tokenKey(accessToken);
+    const cached = authCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { user: cached.user, profile: cached.profile, accessToken };
+    }
+
     const { data, error } = await supabase.auth.getUser(accessToken);
     if (!error && data?.user) {
       return { user: data.user, accessToken };
@@ -182,7 +206,15 @@ export async function requireAuth(req, res, next) {
     if (!resolved) {
       return res.status(401).json({ error: 'Not authenticated' });
     }
-    const profile = await ensureProfile(resolved.user);
+    const profile = resolved.profile || (await ensureProfile(resolved.user));
+    if (resolved.accessToken && !resolved.profile) {
+      if (authCache.size >= AUTH_CACHE_MAX) authCache.clear();
+      authCache.set(tokenKey(resolved.accessToken), {
+        user: resolved.user,
+        profile,
+        expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+      });
+    }
     req.authUser = resolved.user;
     req.accessToken = resolved.accessToken;
     req.profile = profile;

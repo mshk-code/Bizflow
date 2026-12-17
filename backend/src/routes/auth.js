@@ -6,6 +6,7 @@ import {
   ensureProfile,
   extractTokens,
   formatProfile,
+  invalidateAuthCache,
   resolveAuthUser,
   setAuthCookies,
 } from '../middleware/auth.js';
@@ -178,6 +179,7 @@ router.post('/admin/login', adminAuthLimiter, async (req, res) => {
 router.post('/logout', async (req, res) => {
   try {
     const { accessToken } = extractTokens(req);
+    invalidateAuthCache(accessToken);
     if (accessToken && process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
       const supabase = createSupabaseClient(accessToken);
       await supabase.auth.signOut().catch(() => {});

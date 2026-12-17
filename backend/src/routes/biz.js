@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
-import { formatProfile, requireActiveAccess, requireAuth } from '../middleware/auth.js';
+import { formatProfile, invalidateAuthCache, requireActiveAccess, requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 const RESTORABLE_VIEWS = new Set(['dashboard', 'calculator', 'bill']);
@@ -93,6 +93,7 @@ router.patch('/profile', async (req, res) => {
       .where(eq(schema.profiles.id, req.profile.id))
       .returning();
 
+    invalidateAuthCache(req.accessToken, req.profile.id);
     res.json({ user: formatProfile(updated[0]) });
   } catch (err) {
     console.error('[BizFlow] PATCH /api/profile error:', err);
