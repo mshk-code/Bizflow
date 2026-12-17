@@ -423,11 +423,15 @@ body.in-app .app-hi{display:block}
 /* business type picker */
 .type-wrap{max-width:720px;margin:0 auto;text-align:center}
 .type-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
-.type-grid button{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 10px;border-radius:16px;cursor:pointer;
+.type-grid button{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 10px;border-radius:16px;cursor:pointer;
  font-size:15px;font-weight:600;color:var(--navy);background:#fff;border:2px solid var(--line);transition:.2s}
-.type-grid button span{font-size:30px}
-.type-grid button:hover{border-color:var(--sky)}
+.type-ico{width:46px;height:46px;border-radius:13px;background:#eef5ff;border:1px solid #d5e6fc;display:flex;align-items:center;justify-content:center;transition:.2s}
+.type-ico svg{width:22px;height:22px;stroke:var(--blue);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.type-grid button:hover{border-color:var(--sky);transform:translateY(-2px)}
+.type-grid button:hover .type-ico{background:#e0eeff}
 .type-grid button.on{border-color:var(--blue);background:#eaf3ff;box-shadow:0 8px 20px rgba(30,144,255,.2)}
+.type-grid button.on .type-ico{background:var(--blue);border-color:var(--blue)}
+.type-grid button.on .type-ico svg{stroke:#fff}
 #typeOther{display:block;max-width:380px;margin:0 auto 10px}
 .type-wrap .btn{margin-top:8px}
 
