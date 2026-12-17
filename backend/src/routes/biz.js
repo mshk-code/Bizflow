@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
-import { formatProfile, requireAuth } from '../middleware/auth.js';
+import { formatProfile, requireActiveAccess, requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 const RESTORABLE_VIEWS = new Set(['dashboard', 'calculator', 'bill']);
@@ -42,7 +42,7 @@ async function getUserSalesAndMonthly(userId) {
   };
 }
 
-router.use(requireAuth);
+router.use(requireAuth, requireActiveAccess);
 
 router.get('/bootstrap', async (req, res) => {
   try {

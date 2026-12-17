@@ -133,10 +133,31 @@ function formatDate(iso) {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+function formatAccessBadge(u) {
+  const st = u.effectiveStatus || 'trial';
+  if (st === 'active') {
+    return '<span class="access-badge active">Active</span>';
+  }
+  if (st === 'revoked') {
+    return '<span class="access-badge revoked">Revoked</span>';
+  }
+  if (st === 'expired') {
+    return '<span class="access-badge expired">Trial Expired</span>';
+  }
+  if (u.trialEndsAt) {
+    const daysLeft = Math.max(
+      1,
+      Math.ceil((new Date(u.trialEndsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+    );
+    return `<span class="access-badge trial">Trial · ${daysLeft}d left</span>`;
+  }
+  return '<span class="access-badge trial">Trial</span>';
+}
+
 function renderUsers(list) {
   const body = $('adminUsersBody');
   if (!list.length) {
-    body.innerHTML = '<tr><td colspan="7" class="empty">No matching users found.</td></tr>';
+    body.innerHTML = '<tr><td colspan="8" class="empty">No matching users found.</td></tr>';
     return;
   }
 
@@ -144,7 +165,8 @@ function renderUsers(list) {
     .map((u) => {
       const isSelf = adminUser && u.id === adminUser.id;
       const nextRole = u.role === 'admin' ? 'user' : 'admin';
-      const btnLabel = u.role === 'admin' ? 'Revoke Admin' : 'Make Admin';
+      const roleLabel = u.role === 'admin' ? 'Revoke Admin' : 'Make Admin';
+      const st = u.effectiveStatus || 'trial';
       return `
         <tr>
           <td>
@@ -155,17 +177,31 @@ function renderUsers(list) {
           </td>
           <td>${esc(u.businessType || '–')}</td>
           <td><span class="role-badge ${u.role === 'admin' ? 'admin' : 'user'}">${esc(u.role)}</span></td>
+          <td>${formatAccessBadge(u)}</td>
           <td>${fmt(u.salesCount)}</td>
           <td>${rs(u.revenue)}</td>
           <td>${formatDate(u.createdAt)}</td>
           <td>
-            <button
-              type="button"
-              class="role-btn"
-              data-uid="${esc(u.id)}"
-              data-role="${nextRole}"
-              ${isSelf ? 'disabled title="You cannot change your own role"' : ''}
-            >${btnLabel}</button>
+            <div class="action-group">
+              ${
+                st !== 'active'
+                  ? `<button type="button" class="act-btn grant" data-uid="${esc(u.id)}" data-access="active" ${isSelf ? 'disabled' : ''}>Grant</button>`
+                  : ''
+              }
+              <button type="button" class="act-btn" data-uid="${esc(u.id)}" data-access="trial" data-days="7" ${isSelf ? 'disabled' : ''}>+7d Trial</button>
+              ${
+                st !== 'revoked'
+                  ? `<button type="button" class="act-btn revoke" data-uid="${esc(u.id)}" data-access="revoked" ${isSelf ? 'disabled title="You cannot revoke your own access"' : ''}>Revoke</button>`
+                  : ''
+              }
+              <button
+                type="button"
+                class="role-btn"
+                data-uid="${esc(u.id)}"
+                data-role="${nextRole}"
+                ${isSelf ? 'disabled title="You cannot change your own role"' : ''}
+              >${roleLabel}</button>
+            </div>
           </td>
         </tr>`;
     })
@@ -174,25 +210,32 @@ function renderUsers(list) {
 
 function filterUsers() {
   const q = $('userSearch').value.trim().toLowerCase();
-  if (!q) {
-    renderUsers(allUsers);
-    return;
-  }
-  const filtered = allUsers.filter(
-    (u) =>
+  const statusFilter = $('accessFilter').value;
+
+  const filtered = allUsers.filter((u) => {
+    const matchesText =
+      !q ||
       (u.username || '').toLowerCase().includes(q) ||
       (u.email || '').toLowerCase().includes(q) ||
-      (u.businessType || '').toLowerCase().includes(q)
-  );
+      (u.businessType || '').toLowerCase().includes(q);
+
+    if (!matchesText) return false;
+    const st = u.effectiveStatus || 'trial';
+    if (statusFilter === 'active') return st === 'active';
+    if (statusFilter === 'trial') return st === 'trial';
+    if (statusFilter === 'blocked') return st === 'expired' || st === 'revoked';
+    return true;
+  });
+
   renderUsers(filtered);
 }
 
 async function loadOverview() {
-  $('adminUsersBody').innerHTML = '<tr><td colspan="7" class="empty">Loading users...</td></tr>';
+  $('adminUsersBody').innerHTML = '<tr><td colspan="8" class="empty">Loading users...</td></tr>';
   const data = await api('/api/admin/overview');
   const s = data.stats || {};
   $('kTotalUsers').textContent = fmt(s.totalUsers);
-  $('kTotalAdmins').textContent = `${fmt(s.totalAdmins)} admin${s.totalAdmins === 1 ? '' : 's'}`;
+  $('kTotalAdmins').textContent = `${fmt(s.activeUsers)} active · ${fmt(s.trialUsers)} trial · ${fmt(s.blockedUsers)} blocked`;
   $('kTotalSales').textContent = fmt(s.totalSales);
   $('kTotalRevenue').textContent = rs(s.totalRevenue);
   $('kTotalProfit').textContent = rs(s.totalProfit);
@@ -356,8 +399,36 @@ $('adminRefresh').addEventListener('click', async () => {
 });
 
 $('userSearch').addEventListener('input', filterUsers);
+$('accessFilter').addEventListener('change', filterUsers);
 
 $('adminUsersBody').addEventListener('click', async (e) => {
+  const accessBtn = e.target.closest('.act-btn');
+  if (accessBtn && !accessBtn.disabled) {
+    const uid = accessBtn.dataset.uid;
+    const accessStatus = accessBtn.dataset.access;
+    const trialDays = accessBtn.dataset.days ? Number(accessBtn.dataset.days) : undefined;
+    accessBtn.disabled = true;
+
+    try {
+      await api(`/api/admin/users/${encodeURIComponent(uid)}/access`, {
+        method: 'PATCH',
+        body: trialDays ? { accessStatus, trialDays } : { accessStatus },
+      });
+      await loadOverview();
+      toast(
+        accessStatus === 'active'
+          ? 'Full access granted'
+          : accessStatus === 'trial'
+          ? `Trial extended by ${trialDays || 14} days`
+          : 'User access revoked'
+      );
+    } catch (err) {
+      toast(err.message);
+      accessBtn.disabled = false;
+    }
+    return;
+  }
+
   const btn = e.target.closest('.role-btn');
   if (!btn || btn.disabled) return;
 

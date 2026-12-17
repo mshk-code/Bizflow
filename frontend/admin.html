@@ -172,10 +172,18 @@
   <section class="admin-panel">
    <div class="admin-panel-head">
     <div>
-     <h2>Users &amp; Accounts</h2>
-     <p class="admin-muted">Manage user roles and inspect per-account activity.</p>
+     <h2>Users &amp; Trial Access</h2>
+     <p class="admin-muted">Manage 14-day trials, grant full access, or revoke access anytime.</p>
     </div>
-    <input id="userSearch" class="admin-search" type="search" placeholder="Search by name, email, or business...">
+    <div class="admin-controls">
+     <select id="accessFilter" class="admin-select" aria-label="Filter by access status">
+      <option value="all">All Statuses</option>
+      <option value="active">Active</option>
+      <option value="trial">In Trial</option>
+      <option value="blocked">Expired / Revoked</option>
+     </select>
+     <input id="userSearch" class="admin-search" type="search" placeholder="Search by name, email, or business...">
+    </div>
    </div>
 
    <div class="table-wrap">
@@ -185,14 +193,15 @@
        <th>User</th>
        <th>Business Type</th>
        <th>Role</th>
+       <th>Access / Trial</th>
        <th>Sales</th>
        <th>Revenue</th>
        <th>Joined</th>
-       <th>Action</th>
+       <th>Actions</th>
       </tr>
      </thead>
      <tbody id="adminUsersBody">
-      <tr><td colspan="7" class="empty">Loading users...</td></tr>
+      <tr><td colspan="8" class="empty">Loading users...</td></tr>
      </tbody>
     </table>
    </div>

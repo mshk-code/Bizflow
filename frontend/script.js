@@ -326,8 +326,31 @@ function updateType(){
   $('dashTip').textContent = TIPS[u.type] || DEFAULT_TIP;
 }
 
+function showAccessBlocked(u){
+  leaveApp();
+  const isExpired = u?.effectiveStatus === 'expired';
+  $('blockedTitle').textContent = isExpired ? 'Free Trial Ended' : 'Access Revoked';
+  $('blockedMsg').textContent = isExpired
+    ? 'Your 14-day free trial has ended. Please contact the administrator to restore your access.'
+    : 'Your account access has been paused by the administrator.';
+  $('blockedUser').textContent = u?.email ? `Signed in as ${u.email}` : '';
+  $('accessBlockedModal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+$('blockedLogout').onclick = async () => {
+  await api('/api/auth/logout', {method: 'POST'}).catch(() => {});
+  saveTokens(null);
+  authUser = null; sales = []; monthly = Array(12).fill(0); calcSaved = null;
+  $('accessBlockedModal').classList.remove('open');
+  document.body.style.overflow = '';
+  leaveApp();
+  toast('Logged out');
+};
+
 async function enterApp(){
   if (!currentUser()) return leaveApp();
+  if (currentUser().hasAccess === false) return showAccessBlocked(currentUser());
   try {
     const data = await api('/api/bootstrap');
     authUser = data.user;
@@ -335,6 +358,9 @@ async function enterApp(){
     monthly = data.monthly || Array(12).fill(0);
     calcSaved = data.calculator || null;
   } catch (err) {
+    if (/trial|revoked|access/i.test(err.message)) {
+      return showAccessBlocked(currentUser());
+    }
     toast(err.message);
     return leaveApp();
   }

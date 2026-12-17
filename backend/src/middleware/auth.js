@@ -3,6 +3,29 @@ import { db, schema } from '../db/index.js';
 import { createSupabaseClient, getSupabaseConfigError } from '../lib/supabase.js';
 
 export const ACCESS_COOKIE = 'bf_access_token';
+const TRIAL_DAYS = 14;
+
+export function defaultTrialEnd() {
+  return new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+}
+
+export function computeAccess(p) {
+  if (!p) return { hasAccess: false, effectiveStatus: 'revoked' };
+  if ((p.role || 'user') === 'admin') {
+    return { hasAccess: true, effectiveStatus: 'active' };
+  }
+  const status = p.accessStatus || 'trial';
+  if (status === 'revoked') {
+    return { hasAccess: false, effectiveStatus: 'revoked' };
+  }
+  if (status === 'active') {
+    return { hasAccess: true, effectiveStatus: 'active' };
+  }
+  if (p.trialEndsAt && new Date(p.trialEndsAt).getTime() <= Date.now()) {
+    return { hasAccess: false, effectiveStatus: 'expired' };
+  }
+  return { hasAccess: true, effectiveStatus: 'trial' };
+}
 export const REFRESH_COOKIE = 'bf_refresh_token';
 
 function cookieBaseOptions() {
@@ -84,6 +107,8 @@ export async function ensureProfile(authUser) {
       id: authUser.id,
       email: (authUser.email || '').toLowerCase(),
       username,
+      accessStatus: 'trial',
+      trialEndsAt: defaultTrialEnd(),
       businessType: '',
       lastView: 'dashboard',
     })
@@ -101,11 +126,16 @@ export async function ensureProfile(authUser) {
 }
 
 export function formatProfile(p) {
+  const { hasAccess, effectiveStatus } = computeAccess(p);
   return {
     id: p.id,
     email: p.email,
     username: p.username,
     role: p.role || 'user',
+    accessStatus: p.accessStatus || 'trial',
+    effectiveStatus,
+    trialEndsAt: p.trialEndsAt || null,
+    hasAccess,
     type: p.businessType || '',
     lastView: p.lastView || 'dashboard',
   };
@@ -170,4 +200,19 @@ export async function requireAdmin(req, res, next) {
     }
     next();
   });
+}
+
+export function requireActiveAccess(req, res, next) {
+  const { hasAccess, effectiveStatus } = computeAccess(req.profile);
+  if (!hasAccess) {
+    return res.status(403).json({
+      error:
+        effectiveStatus === 'expired'
+          ? 'Your 14-day free trial has ended. Please contact the administrator to restore access.'
+          : 'Your access has been revoked by the administrator.',
+      code: 'ACCESS_REVOKED',
+      effectiveStatus,
+    });
+  }
+  next();
 }
