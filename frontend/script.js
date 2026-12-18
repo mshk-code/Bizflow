@@ -1020,6 +1020,39 @@ let recoveryTokens = null;
   });
 })();
 
+// ---------- PWA INSTALL ----------
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = $('drawerInstall');
+  if (btn) btn.hidden = false;
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const btn = $('drawerInstall');
+  if (btn) btn.hidden = true;
+  toast('BizFlow installed!');
+});
+
+if ($('drawerInstall')) {
+  $('drawerInstall').onclick = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
+    $('drawerInstall').hidden = true;
+  };
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 // ---------- INIT ----------
 $('yr').textContent = new Date().getFullYear();
 renderAuth();

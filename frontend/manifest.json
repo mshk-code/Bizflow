@@ -1,0 +1,25 @@
+{
+  "name": "BizFlow – Business Profit & Sales Tracker",
+  "short_name": "BizFlow",
+  "description": "Track products, costs, sales, and real profit for small businesses and DIY makers.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#04122b",
+  "theme_color": "#0b5cad",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
