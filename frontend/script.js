@@ -1068,6 +1068,9 @@ function updateType(){
 
   // Tailored WhatsApp booking / order hub
   if (typeof updateWaCard === 'function') updateWaCard();
+
+  // Business-specific interactive dashboard module
+  if (typeof renderBizModule === 'function') renderBizModule();
 }
 
 $('quickChips').addEventListener('click', e => {
@@ -1723,6 +1726,802 @@ let recoveryTokens = null;
     }
   });
 })();
+
+// ---------- BUSINESS-SPECIFIC INTERACTIVE DASHBOARD MODULES ----------
+function getModuleKind(type){
+  if (type === 'Hotel / Homestay') return 'rooms';
+  if (type === 'Clinic / Dispensary') return 'queue';
+  if (type === 'Tuition / Coaching') return 'fees';
+  if (type === 'Restaurant / Cafe' || type === 'Food') return 'orders';
+  if (type === 'Bakery') return 'bakes';
+  if (type === 'Salon & Spa') return 'appointments';
+  if (type === 'Clothing') return 'sizes';
+  if (type === 'Jewellery') return 'pieces';
+  if (type === 'Fish & Meat') return 'fresh';
+  if (type === 'Grocery') return 'credit';
+  if (type === 'DIY / Handmade') return 'commissions';
+  if (type === 'Stationery') return 'printjobs';
+  return 'inventory';
+}
+
+function modKey(kind){
+  const uid = currentUser()?.id || 'guest';
+  return `bf_mod_${uid}_${kind}`;
+}
+function loadMod(kind, fallback = []){
+  try {
+    const raw = localStorage.getItem(modKey(kind));
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+function saveMod(kind, data){
+  try { localStorage.setItem(modKey(kind), JSON.stringify(data)); } catch {}
+}
+
+async function logModSale(name, price, cost = 0, qty = 1){
+  const p = Number(price) || 0;
+  const c = Number(cost) || 0;
+  const q = Math.max(1, Math.round(Number(qty) || 1));
+  if (!name || p <= 0) return toast('Enter a valid amount to log sale');
+  const prevSales = sales.slice(), prevMonthly = monthly.slice();
+  sales.push({ id: 'tmp-' + Date.now(), name, price: p, cost: c, qty: q, soldAt: new Date().toISOString() });
+  monthly[11] = (monthly[11] || 0) + p * q;
+  renderAll();
+  toast(`Logged ${q} × ${name} (${rs(p * q)})`);
+  try {
+    const data = await api('/api/sales', { method: 'POST', body: { name, price: p, cost: c, qty: q } });
+    sales = data.sales; monthly = data.monthly; syncCache(); renderTable();
+  } catch (err) {
+    sales = prevSales; monthly = prevMonthly; renderAll(); toast(err.message);
+  }
+}
+
+function renderBizModule(){
+  const wrap = $('bizModule');
+  if (!wrap) return;
+  const u = currentUser();
+  if (!u || !u.type){ wrap.innerHTML = ''; return; }
+  const kind = getModuleKind(u.type);
+
+  if (kind === 'rooms'){
+    const rooms = loadMod('rooms', [
+      { id: 1, num: '101', type: 'Standard', rate: 1800, status: 'available', guest: '', checkout: '' },
+      { id: 2, num: '102', type: 'Deluxe', rate: 2800, status: 'occupied', guest: 'Sample Guest', checkout: '' },
+    ]);
+    const occ = rooms.filter(r => r.status === 'occupied').length;
+    const avail = rooms.filter(r => r.status === 'available').length;
+    const pct = rooms.length ? Math.round((occ / rooms.length) * 100) : 0;
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Hotel Operations</span><h3>Room Board &amp; Check-Ins</h3><p class="bm-sub">Manage live room availability, guests, and log completed stays directly to sales.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Occupancy</small><b>${pct}%</b></div>
+            <div class="bm-stat"><small>Occupied</small><b>${occ}</b></div>
+            <div class="bm-stat"><small>Available</small><b>${avail}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="rooms">
+          <input name="num" placeholder="Room # (e.g. 201)" required>
+          <input name="type" placeholder="Type (e.g. Deluxe)" required>
+          <input name="rate" type="number" min="1" placeholder="Rate / night ₹" required>
+          <button type="submit">+ Add Room</button>
+        </form>
+        <div class="bm-rooms">
+          ${rooms.map(r => `
+            <div class="bm-room ${esc(r.status)}">
+              <div class="bm-room-top">
+                <b>Room ${esc(r.num)} · ${esc(r.type)}</b>
+                <span class="bm-pill ${r.status === 'available' ? 'ok' : r.status === 'occupied' ? 'warn' : 'info'}">${esc(r.status)}</span>
+              </div>
+              <small>${rs(r.rate)} / night${r.guest ? ' · Guest: ' + esc(r.guest) : ''}</small>
+              <div class="bm-acts">
+                <button type="button" class="bm-btn pri" data-bm-act="room-cycle" data-id="${r.id}">${r.status === 'available' ? 'Check In' : r.status === 'occupied' ? 'Check Out' : 'Mark Ready'}</button>
+                <button type="button" class="bm-btn" data-bm-act="room-bill" data-id="${r.id}">Log Stay</button>
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="rooms" data-id="${r.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">No rooms added yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'queue'){
+    const q = loadMod('queue', []);
+    const waiting = q.filter(x => x.status === 'waiting');
+    const serving = q.find(x => x.status === 'serving');
+    const doneCount = q.filter(x => x.status === 'done').length;
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Clinic Desk</span><h3>Live Patient Token Queue</h3><p class="bm-sub">Issue tokens, call the next patient, and log consultation fees in one click.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Now Serving</small><b>${serving ? '#' + serving.token : '–'}</b></div>
+            <div class="bm-stat"><small>Waiting</small><b>${waiting.length}</b></div>
+            <div class="bm-stat"><small>Seen Today</small><b>${doneCount}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="queue">
+          <input name="name" placeholder="Patient name" required>
+          <input name="note" placeholder="Reason / doctor">
+          <input name="fee" type="number" min="0" value="400" placeholder="Fee ₹">
+          <button type="submit">+ Issue Token</button>
+        </form>
+        <div class="bm-list">
+          ${q.map(x => `
+            <div class="bm-row">
+              <div class="bm-row-info">
+                <div class="bm-token">#${x.token}</div>
+                <div><b>${esc(x.name)}</b><small>${esc(x.note || 'Consultation')} · Fee ${rs(x.fee || 0)}</small></div>
+              </div>
+              <div class="bm-acts">
+                <span class="bm-pill ${x.status === 'done' ? 'ok' : x.status === 'serving' ? 'warn' : 'info'}">${esc(x.status)}</span>
+                ${x.status !== 'done' ? `<button type="button" class="bm-btn pri" data-bm-act="queue-next" data-id="${x.id}">${x.status === 'waiting' ? 'Call In' : 'Mark Done'}</button>` : ''}
+                <button type="button" class="bm-btn" data-bm-act="queue-bill" data-id="${x.id}">Log Fee</button>
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="queue" data-id="${x.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">No patients in queue yet. Issue your first token above.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'fees'){
+    const list = loadMod('fees', []);
+    const pendingAmt = list.filter(s => !s.paid).reduce((a, s) => a + Number(s.fee || 0), 0);
+    const paidCount = list.filter(s => s.paid).length;
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Coaching Center</span><h3>Student Fee Tracker</h3><p class="bm-sub">Track monthly student fees, spot pending dues, and record paid fees straight into sales.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Students</small><b>${list.length}</b></div>
+            <div class="bm-stat"><small>Paid</small><b>${paidCount}</b></div>
+            <div class="bm-stat"><small>Pending ₹</small><b>${fmt(pendingAmt)}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="fees">
+          <input name="name" placeholder="Student name" required>
+          <input name="batch" placeholder="Batch (e.g. Class 10 Maths)" required>
+          <input name="fee" type="number" min="1" placeholder="Monthly Fee ₹" required>
+          <button type="submit">+ Add Student</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(s => `
+            <div class="bm-row ${s.paid ? '' : 'low'}">
+              <div class="bm-row-info">
+                <div class="bm-token">${esc((s.name || 'S')[0].toUpperCase())}</div>
+                <div><b>${esc(s.name)}</b><small>${esc(s.batch)} · ${rs(s.fee)}</small></div>
+              </div>
+              <div class="bm-acts">
+                <span class="bm-pill ${s.paid ? 'ok' : 'bad'}">${s.paid ? 'Paid' : 'Pending'}</span>
+                <button type="button" class="bm-btn pri" data-bm-act="fee-toggle" data-id="${s.id}">${s.paid ? 'Mark Pending' : 'Mark Paid & Log'}</button>
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="fees" data-id="${s.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">No students added yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'orders'){
+    const list = loadMod('orders', []);
+    const active = list.filter(o => o.status !== 'served').length;
+    const ready = list.filter(o => o.status === 'ready').length;
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Kitchen &amp; Orders</span><h3>Live Order Board</h3><p class="bm-sub">Track orders from new → preparing → ready → served and log completed bills instantly.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Active</small><b>${active}</b></div>
+            <div class="bm-stat"><small>Ready</small><b>${ready}</b></div>
+            <div class="bm-stat"><small>Total</small><b>${list.length}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="orders">
+          <input name="customer" placeholder="Customer / Table #" required>
+          <input name="item" placeholder="Order item (e.g. Truffle Cake)" required>
+          <input name="price" type="number" min="1" placeholder="Amount ₹" required>
+          <input name="due" placeholder="Due / Pickup time">
+          <button type="submit">+ Add Order</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(o => `
+            <div class="bm-row">
+              <div class="bm-row-info">
+                <div class="bm-token">${esc((o.status === 'ready' ? 'RDY' : o.status === 'served' ? 'OK' : o.status === 'preparing' ? 'PRE' : 'NEW'))}</div>
+                <div><b>${esc(o.customer)} — ${esc(o.item)}</b><small>${rs(o.price)}${o.due ? ' · Due: ' + esc(o.due) : ''}</small></div>
+              </div>
+              <div class="bm-acts">
+                <span class="bm-pill ${o.status === 'served' ? 'ok' : o.status === 'ready' ? 'info' : 'warn'}">${esc(o.status)}</span>
+                ${o.status !== 'served' ? `<button type="button" class="bm-btn pri" data-bm-act="order-next" data-id="${o.id}">${o.status === 'new' ? 'Prepare' : o.status === 'preparing' ? 'Mark Ready' : 'Serve & Log'}</button>` : ''}
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="orders" data-id="${o.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">No live orders yet. Add an order above.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'appointments'){
+    const list = loadMod('appointments', []);
+    const booked = list.filter(a => a.status !== 'done').length;
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Salon Schedule</span><h3>Daily Appointment Board</h3><p class="bm-sub">Manage client bookings, chair status, and record service bills in one tap.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Upcoming</small><b>${booked}</b></div>
+            <div class="bm-stat"><small>Completed</small><b>${list.length - booked}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="appointments">
+          <input name="time" type="time" required>
+          <input name="client" placeholder="Client name" required>
+          <input name="service" placeholder="Service (e.g. Facial)" required>
+          <input name="price" type="number" min="1" placeholder="Price ₹" required>
+          <button type="submit">+ Book Slot</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(a => `
+            <div class="bm-row">
+              <div class="bm-row-info">
+                <div class="bm-token">${esc(a.time || '--')}</div>
+                <div><b>${esc(a.client)} — ${esc(a.service)}</b><small>${rs(a.price)}</small></div>
+              </div>
+              <div class="bm-acts">
+                <span class="bm-pill ${a.status === 'done' ? 'ok' : a.status === 'in-service' ? 'warn' : 'info'}">${esc(a.status)}</span>
+                ${a.status !== 'done' ? `<button type="button" class="bm-btn pri" data-bm-act="appt-next" data-id="${a.id}">${a.status === 'booked' ? 'Start Service' : 'Complete & Log'}</button>` : ''}
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="appointments" data-id="${a.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">No appointments booked yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'sizes'){
+    const list = loadMod('sizes', []);
+    const totalPcs = list.reduce((a, g) => a + (Number(g.s)||0) + (Number(g.m)||0) + (Number(g.l)||0) + (Number(g.xl)||0), 0);
+    const outSizes = list.reduce((a, g) => a + ['s','m','l','xl'].filter(k => (Number(g[k])||0) === 0).length, 0);
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Apparel Matrix</span><h3>Size-Wise Stock &amp; Quick Sell</h3><p class="bm-sub">Track S / M / L / XL per style. Tap any size chip to deduct 1 piece and log the sale immediately.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Styles</small><b>${list.length}</b></div>
+            <div class="bm-stat"><small>Total Pcs</small><b>${totalPcs}</b></div>
+            <div class="bm-stat"><small>Sold-Out Sizes</small><b>${outSizes}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="sizes">
+          <input name="name" placeholder="Style (e.g. Cotton Kurti)" required>
+          <input name="price" type="number" min="1" placeholder="Sell ₹" required>
+          <input name="cost" type="number" min="0" value="0" placeholder="Cost ₹">
+          <input name="s" type="number" min="0" value="3" placeholder="S qty">
+          <input name="m" type="number" min="0" value="5" placeholder="M qty">
+          <input name="l" type="number" min="0" value="4" placeholder="L qty">
+          <input name="xl" type="number" min="0" value="2" placeholder="XL qty">
+          <button type="submit">+ Add Style</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(g => {
+            const pcs = (Number(g.s)||0) + (Number(g.m)||0) + (Number(g.l)||0) + (Number(g.xl)||0);
+            return `
+              <div class="bm-row ${pcs <= 2 ? 'low' : ''}">
+                <div class="bm-row-info">
+                  <div class="bm-token">${pcs}</div>
+                  <div><b>${esc(g.name)}</b><small>Sell ${rs(g.price)} · Cost ${rs(g.cost || 0)}</small></div>
+                </div>
+                <div class="bm-sizes">
+                  ${['s','m','l','xl'].map(sz => {
+                    const q = Number(g[sz]) || 0;
+                    return `<button type="button" class="bm-sz ${q === 0 ? 'out' : ''}" data-bm-act="size-sell" data-sz="${sz}" data-id="${g.id}" ${q === 0 ? 'disabled' : ''}>${sz.toUpperCase()}: ${q}</button>`;
+                  }).join('')}
+                  <button type="button" class="bm-btn del" data-bm-act="del" data-kind="sizes" data-id="${g.id}">×</button>
+                </div>
+              </div>`;
+          }).join('') || '<div class="bm-empty">No garment styles yet. Add one above to manage S / M / L / XL stock.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'pieces'){
+    const list = loadMod('pieces', []);
+    const totalGrams = list.reduce((a, p) => a + Number(p.grams || 0), 0);
+    const totalVal = list.reduce((a, p) => a + (Number(p.grams||0) * Number(p.rate||0) + Number(p.making||0)), 0);
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Jewellery Vault</span><h3>Weight &amp; Making Charge Calculator</h3><p class="bm-sub">Auto-computes live piece value from weight (g) × rate/g + making charge.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Pieces</small><b>${list.length}</b></div>
+            <div class="bm-stat"><small>Total Weight</small><b>${totalGrams.toFixed(1)}g</b></div>
+            <div class="bm-stat"><small>Vault Value</small><b>₹ ${fmt(totalVal)}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="pieces">
+          <input name="name" placeholder="Piece (e.g. Gold Ring)" required>
+          <input name="metal" placeholder="Metal (Gold/Silver)" value="Gold">
+          <input name="grams" type="number" min="0.1" step="0.1" placeholder="Weight (g)" required>
+          <input name="rate" type="number" min="1" placeholder="Rate/g ₹" required>
+          <input name="making" type="number" min="0" value="0" placeholder="Making ₹">
+          <button type="submit">+ Add Piece</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(p => {
+            const val = Number(p.grams||0) * Number(p.rate||0) + Number(p.making||0);
+            return `
+              <div class="bm-row">
+                <div class="bm-row-info">
+                  <div class="bm-token">${Number(p.grams||0).toFixed(1)}g</div>
+                  <div><b>${esc(p.name)} <span class="bm-pill info">${esc(p.metal || 'Metal')}</span></b><small>Rate ${rs(p.rate)}/g + Making ${rs(p.making||0)} = <b>${rs(val)}</b></small></div>
+                </div>
+                <div class="bm-acts">
+                  <button type="button" class="bm-btn pri" data-bm-act="piece-sell" data-id="${p.id}">Sell Piece</button>
+                  <button type="button" class="bm-btn del" data-bm-act="del" data-kind="pieces" data-id="${p.id}">×</button>
+                </div>
+              </div>`;
+          }).join('') || '<div class="bm-empty">No jewellery pieces tracked yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'fresh'){
+    const list = loadMod('fresh', []);
+    const remKg = list.reduce((a, f) => a + Number(f.rem || 0), 0);
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Fresh Counter</span><h3>Daily Weight &amp; Catch Tracker</h3><p class="bm-sub">Track remaining kg for each cut/catch and log <b>0.5 kg</b> or <b>1 kg</b> counter sales in one tap.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Items</small><b>${list.length}</b></div>
+            <div class="bm-stat"><small>Remaining</small><b>${remKg.toFixed(1)} kg</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="fresh">
+          <input name="name" placeholder="Cut / Catch (e.g. Prawns)" required>
+          <input name="rem" type="number" min="0" step="0.5" placeholder="Stock (kg)" required>
+          <input name="rate" type="number" min="1" placeholder="Sell / kg ₹" required>
+          <input name="cost" type="number" min="0" value="0" placeholder="Cost / kg ₹">
+          <button type="submit">+ Add Batch</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(f => `
+            <div class="bm-row ${Number(f.rem) <= 2 ? 'low' : ''}">
+              <div class="bm-row-info">
+                <div class="bm-token">${Number(f.rem||0).toFixed(1)}</div>
+                <div><b>${esc(f.name)} ${Number(f.rem) <= 2 ? '<span class="bm-pill bad">Low Kg</span>' : ''}</b><small>${rs(f.rate)}/kg · Cost ${rs(f.cost||0)}/kg</small></div>
+              </div>
+              <div class="bm-acts">
+                <button type="button" class="bm-btn pri" data-bm-act="fresh-sell" data-kg="0.5" data-id="${f.id}">Sell 0.5kg</button>
+                <button type="button" class="bm-btn pri" data-bm-act="fresh-sell" data-kg="1" data-id="${f.id}">Sell 1kg</button>
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="fresh" data-id="${f.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">No daily fresh batches added yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'bakes'){
+    const list = loadMod('bakes', []);
+    const pendingBal = list.filter(b => !b.done).reduce((a, b) => a + Math.max(0, Number(b.total||0) - Number(b.advance||0)), 0);
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Bakery Pre-Orders</span><h3>Custom Cake &amp; Advance Tracker</h3><p class="bm-sub">Track flavours, delivery dates, advance paid, and remaining balance due on pickup.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Active</small><b>${list.filter(b => !b.done).length}</b></div>
+            <div class="bm-stat"><small>Balance Due</small><b>₹ ${fmt(pendingBal)}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="bakes">
+          <input name="customer" placeholder="Customer name" required>
+          <input name="cake" placeholder="Flavour & weight (e.g. Truffle 1kg)" required>
+          <input name="due" type="date" required>
+          <input name="total" type="number" min="1" placeholder="Total ₹" required>
+          <input name="advance" type="number" min="0" value="0" placeholder="Advance ₹">
+          <button type="submit">+ Add Cake</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(b => {
+            const bal = Math.max(0, Number(b.total||0) - Number(b.advance||0));
+            return `
+              <div class="bm-row ${b.done ? '' : 'low'}">
+                <div class="bm-row-info">
+                  <div class="bm-token">${b.done ? 'OK' : 'CAK'}</div>
+                  <div><b>${esc(b.customer)} — ${esc(b.cake)}</b><small>Due: ${esc(b.due || '–')} · Total ${rs(b.total)} · Adv ${rs(b.advance||0)} · <b>Bal ${rs(bal)}</b></small></div>
+                </div>
+                <div class="bm-acts">
+                  <span class="bm-pill ${b.done ? 'ok' : 'warn'}">${b.done ? 'Delivered' : 'Pending'}</span>
+                  ${!b.done ? `<button type="button" class="bm-btn pri" data-bm-act="bake-done" data-id="${b.id}">Deliver &amp; Log</button>` : ''}
+                  <button type="button" class="bm-btn del" data-bm-act="del" data-kind="bakes" data-id="${b.id}">×</button>
+                </div>
+              </div>`;
+          }).join('') || '<div class="bm-empty">No custom cake orders scheduled yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'credit'){
+    const list = loadMod('credit', []);
+    const pendingTotal = list.filter(c => !c.paid).reduce((a, c) => a + Number(c.amount||0), 0);
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Grocery Khata</span><h3>Customer Credit (Udhar) Ledger</h3><p class="bm-sub">Keep track of pending customer tabs and send polite WhatsApp payment reminders in one tap.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Pending Tabs</small><b>${list.filter(c => !c.paid).length}</b></div>
+            <div class="bm-stat"><small>Total Due</small><b>₹ ${fmt(pendingTotal)}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="credit">
+          <input name="customer" placeholder="Customer name" required>
+          <input name="items" placeholder="Items / note" required>
+          <input name="amount" type="number" min="1" placeholder="Amount ₹" required>
+          <input name="phone" type="tel" placeholder="Phone (optional)">
+          <button type="submit">+ Add Credit</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(c => `
+            <div class="bm-row ${c.paid ? '' : 'low'}">
+              <div class="bm-row-info">
+                <div class="bm-token">₹</div>
+                <div><b>${esc(c.customer)}</b><small>${esc(c.items)} · Due: <b>${rs(c.amount)}</b></small></div>
+              </div>
+              <div class="bm-acts">
+                <span class="bm-pill ${c.paid ? 'ok' : 'bad'}">${c.paid ? 'Settled' : 'Unpaid'}</span>
+                ${!c.paid ? `<button type="button" class="bm-btn" data-bm-act="credit-remind" data-id="${c.id}">Remind WA</button>` : ''}
+                ${!c.paid ? `<button type="button" class="bm-btn pri" data-bm-act="credit-pay" data-id="${c.id}">Mark Paid &amp; Log</button>` : ''}
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="credit" data-id="${c.id}">×</button>
+              </div>
+            </div>`).join('') || '<div class="bm-empty">Zero pending credit tabs. Nice!</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'commissions'){
+    const list = loadMod('commissions', []);
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Maker Workshop</span><h3>Custom Commissions &amp; Hourly Rate</h3><p class="bm-sub">Track custom handmade projects and instantly see your true <b>₹/hour</b> earning rate.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Active</small><b>${list.filter(c => c.status !== 'delivered').length}</b></div>
+            <div class="bm-stat"><small>Delivered</small><b>${list.filter(c => c.status === 'delivered').length}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="commissions">
+          <input name="client" placeholder="Client name" required>
+          <input name="item" placeholder="Handmade item" required>
+          <input name="hours" type="number" min="0.5" step="0.5" placeholder="Hours" required>
+          <input name="cost" type="number" min="0" value="0" placeholder="Material ₹">
+          <input name="price" type="number" min="1" placeholder="Price ₹" required>
+          <button type="submit">+ Add Project</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(c => {
+            const pft = Number(c.price||0) - Number(c.cost||0);
+            const perHr = Number(c.hours||1) > 0 ? Math.round(pft / Number(c.hours||1)) : 0;
+            return `
+              <div class="bm-row">
+                <div class="bm-row-info">
+                  <div class="bm-token">${perHr}/h</div>
+                  <div><b>${esc(c.item)} — ${esc(c.client)}</b><small>${rs(c.price)} · Cost ${rs(c.cost||0)} · ${c.hours}h · Earns <b>${rs(perHr)}/hr</b></small></div>
+                </div>
+                <div class="bm-acts">
+                  <span class="bm-pill ${c.status === 'delivered' ? 'ok' : c.status === 'ready' ? 'info' : 'warn'}">${esc(c.status)}</span>
+                  ${c.status !== 'delivered' ? `<button type="button" class="bm-btn pri" data-bm-act="comm-next" data-id="${c.id}">${c.status === 'design' ? 'Start Craft' : c.status === 'crafting' ? 'Mark Ready' : 'Deliver & Log'}</button>` : ''}
+                  <button type="button" class="bm-btn del" data-bm-act="del" data-kind="commissions" data-id="${c.id}">×</button>
+                </div>
+              </div>`;
+          }).join('') || '<div class="bm-empty">No custom commissions yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (kind === 'printjobs'){
+    const list = loadMod('printjobs', []);
+    const active = list.filter(j => j.status !== 'picked').length;
+    wrap.innerHTML = `
+      <div class="bm-card">
+        <div class="bm-head">
+          <div><span class="biz-badge">Print Studio</span><h3>Bulk Print Job Queue</h3><p class="bm-sub">Track copies × rate/copy from queued → printing → ready → picked up.</p></div>
+          <div class="bm-stats">
+            <div class="bm-stat"><small>Active Jobs</small><b>${active}</b></div>
+            <div class="bm-stat"><small>Total Jobs</small><b>${list.length}</b></div>
+          </div>
+        </div>
+        <form class="bm-form" data-bm-form="printjobs">
+          <input name="client" placeholder="Client name" required>
+          <input name="job" placeholder="Job (e.g. A5 Flyers)" required>
+          <input name="copies" type="number" min="1" value="100" placeholder="Copies" required>
+          <input name="rate" type="number" min="0.1" step="0.1" placeholder="Rate/copy ₹" required>
+          <button type="submit">+ Add Job</button>
+        </form>
+        <div class="bm-list">
+          ${list.map(j => {
+            const total = Number(j.copies||0) * Number(j.rate||0);
+            return `
+              <div class="bm-row">
+                <div class="bm-row-info">
+                  <div class="bm-token">${fmt(j.copies)}</div>
+                  <div><b>${esc(j.job)} — ${esc(j.client)}</b><small>${fmt(j.copies)} × ${rs(j.rate)} = <b>${rs(total)}</b></small></div>
+                </div>
+                <div class="bm-acts">
+                  <span class="bm-pill ${j.status === 'picked' ? 'ok' : j.status === 'ready' ? 'info' : 'warn'}">${esc(j.status)}</span>
+                  ${j.status !== 'picked' ? `<button type="button" class="bm-btn pri" data-bm-act="print-next" data-id="${j.id}">${j.status === 'queued' ? 'Print' : j.status === 'printing' ? 'Mark Ready' : 'Picked & Log'}</button>` : ''}
+                  <button type="button" class="bm-btn del" data-bm-act="del" data-kind="printjobs" data-id="${j.id}">×</button>
+                </div>
+              </div>`;
+          }).join('') || '<div class="bm-empty">No print jobs in queue yet.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
+  // Default: Retail Store / General Inventory Manager
+  const items = loadMod('inventory', []);
+  const lowCount = items.filter(i => Number(i.qty) <= Number(i.min || 3)).length;
+  const stockVal = items.reduce((a, i) => a + Number(i.qty || 0) * Number(i.cost || 0), 0);
+  wrap.innerHTML = `
+    <div class="bm-card">
+      <div class="bm-head">
+        <div><span class="biz-badge">Stock Control</span><h3>Inventory &amp; Low-Stock Alerts</h3><p class="bm-sub">Track units on hand, get low-stock warnings, and tap <b>Sell 1</b> to deduct stock and log a sale.</p></div>
+        <div class="bm-stats">
+          <div class="bm-stat"><small>Items</small><b>${items.length}</b></div>
+          <div class="bm-stat"><small>Low Stock</small><b>${lowCount}</b></div>
+          <div class="bm-stat"><small>Stock Value</small><b>₹ ${fmt(stockVal)}</b></div>
+        </div>
+      </div>
+      <form class="bm-form" data-bm-form="inventory">
+        <input name="name" placeholder="Item / SKU name" required>
+        <input name="qty" type="number" min="0" value="10" placeholder="Stock qty" required>
+        <input name="min" type="number" min="0" value="3" placeholder="Alert at">
+        <input name="price" type="number" min="1" placeholder="Sell ₹" required>
+        <input name="cost" type="number" min="0" value="0" placeholder="Cost ₹">
+        <button type="submit">+ Add Stock</button>
+      </form>
+      <div class="bm-list">
+        ${items.map(i => {
+          const isLow = Number(i.qty) <= Number(i.min || 3);
+          return `
+            <div class="bm-row ${isLow ? 'low' : ''}">
+              <div class="bm-row-info">
+                <div class="bm-token">${fmt(i.qty)}</div>
+                <div><b>${esc(i.name)} ${isLow ? '<span class="bm-pill bad">Low Stock</span>' : ''}</b><small>Sell ${rs(i.price)} · Cost ${rs(i.cost || 0)} · Alert ≤ ${i.min || 3}</small></div>
+              </div>
+              <div class="bm-acts">
+                <button type="button" class="bm-btn" data-bm-act="inv-adj" data-delta="-1" data-id="${i.id}">−1</button>
+                <button type="button" class="bm-btn" data-bm-act="inv-adj" data-delta="1" data-id="${i.id}">+1</button>
+                <button type="button" class="bm-btn pri" data-bm-act="inv-sell" data-id="${i.id}">Sell 1</button>
+                <button type="button" class="bm-btn del" data-bm-act="del" data-kind="inventory" data-id="${i.id}">×</button>
+              </div>
+            </div>`;
+        }).join('') || '<div class="bm-empty">No stock items yet. Add products above to track inventory and low-stock alerts.</div>'}
+      </div>
+    </div>`;
+}
+
+if ($('bizModule')){
+  $('bizModule').addEventListener('submit', e => {
+    const form = e.target.closest('[data-bm-form]');
+    if (!form) return;
+    e.preventDefault();
+    const kind = form.dataset.bmForm;
+    const fd = new FormData(form);
+    const id = Date.now();
+
+    if (kind === 'rooms'){
+      const list = loadMod('rooms', []);
+      list.push({ id, num: String(fd.get('num') || '').trim(), type: String(fd.get('type') || '').trim(), rate: Number(fd.get('rate')) || 0, status: 'available', guest: '' });
+      saveMod('rooms', list);
+    } else if (kind === 'queue'){
+      const list = loadMod('queue', []);
+      const nextToken = list.reduce((m, x) => Math.max(m, Number(x.token) || 0), 0) + 1;
+      list.push({ id, token: nextToken, name: String(fd.get('name') || '').trim(), note: String(fd.get('note') || '').trim(), fee: Number(fd.get('fee')) || 0, status: 'waiting' });
+      saveMod('queue', list);
+    } else if (kind === 'fees'){
+      const list = loadMod('fees', []);
+      list.push({ id, name: String(fd.get('name') || '').trim(), batch: String(fd.get('batch') || '').trim(), fee: Number(fd.get('fee')) || 0, paid: false });
+      saveMod('fees', list);
+    } else if (kind === 'orders'){
+      const list = loadMod('orders', []);
+      list.unshift({ id, customer: String(fd.get('customer') || '').trim(), item: String(fd.get('item') || '').trim(), price: Number(fd.get('price')) || 0, due: String(fd.get('due') || '').trim(), status: 'new' });
+      saveMod('orders', list);
+    } else if (kind === 'appointments'){
+      const list = loadMod('appointments', []);
+      list.push({ id, time: String(fd.get('time') || ''), client: String(fd.get('client') || '').trim(), service: String(fd.get('service') || '').trim(), price: Number(fd.get('price')) || 0, status: 'booked' });
+      saveMod('appointments', list);
+    } else if (kind === 'inventory'){
+      const list = loadMod('inventory', []);
+      list.push({ id, name: String(fd.get('name') || '').trim(), qty: Math.max(0, Number(fd.get('qty')) || 0), min: Math.max(0, Number(fd.get('min')) || 3), price: Number(fd.get('price')) || 0, cost: Number(fd.get('cost')) || 0 });
+      saveMod('inventory', list);
+    } else if (kind === 'sizes'){
+      const list = loadMod('sizes', []);
+      list.push({ id, name: String(fd.get('name')||'').trim(), price: Number(fd.get('price'))||0, cost: Number(fd.get('cost'))||0, s: Number(fd.get('s'))||0, m: Number(fd.get('m'))||0, l: Number(fd.get('l'))||0, xl: Number(fd.get('xl'))||0 });
+      saveMod('sizes', list);
+    } else if (kind === 'pieces'){
+      const list = loadMod('pieces', []);
+      list.push({ id, name: String(fd.get('name')||'').trim(), metal: String(fd.get('metal')||'Gold').trim(), grams: Number(fd.get('grams'))||0, rate: Number(fd.get('rate'))||0, making: Number(fd.get('making'))||0 });
+      saveMod('pieces', list);
+    } else if (kind === 'fresh'){
+      const list = loadMod('fresh', []);
+      list.push({ id, name: String(fd.get('name')||'').trim(), rem: Number(fd.get('rem'))||0, rate: Number(fd.get('rate'))||0, cost: Number(fd.get('cost'))||0 });
+      saveMod('fresh', list);
+    } else if (kind === 'bakes'){
+      const list = loadMod('bakes', []);
+      list.push({ id, customer: String(fd.get('customer')||'').trim(), cake: String(fd.get('cake')||'').trim(), due: String(fd.get('due')||''), total: Number(fd.get('total'))||0, advance: Number(fd.get('advance'))||0, done: false });
+      saveMod('bakes', list);
+    } else if (kind === 'credit'){
+      const list = loadMod('credit', []);
+      list.push({ id, customer: String(fd.get('customer')||'').trim(), items: String(fd.get('items')||'').trim(), amount: Number(fd.get('amount'))||0, phone: String(fd.get('phone')||'').replace(/\D/g,''), paid: false });
+      saveMod('credit', list);
+    } else if (kind === 'commissions'){
+      const list = loadMod('commissions', []);
+      list.push({ id, client: String(fd.get('client')||'').trim(), item: String(fd.get('item')||'').trim(), hours: Number(fd.get('hours'))||1, cost: Number(fd.get('cost'))||0, price: Number(fd.get('price'))||0, status: 'design' });
+      saveMod('commissions', list);
+    } else if (kind === 'printjobs'){
+      const list = loadMod('printjobs', []);
+      list.push({ id, client: String(fd.get('client')||'').trim(), job: String(fd.get('job')||'').trim(), copies: Number(fd.get('copies'))||1, rate: Number(fd.get('rate'))||0, status: 'queued' });
+      saveMod('printjobs', list);
+    }
+    renderBizModule();
+    toast('Saved!');
+  });
+
+  $('bizModule').addEventListener('click', e => {
+    const btn = e.target.closest('[data-bm-act]');
+    if (!btn) return;
+    const act = btn.dataset.bmAct;
+    const id = Number(btn.dataset.id);
+
+    if (act === 'del'){
+      const kind = btn.dataset.kind;
+      saveMod(kind, loadMod(kind, []).filter(x => Number(x.id) !== id));
+      renderBizModule();
+      return;
+    }
+    if (act === 'room-cycle'){
+      const list = loadMod('rooms', []);
+      const r = list.find(x => Number(x.id) === id);
+      if (r){
+        if (r.status === 'available'){
+          const g = window.prompt(`Guest name for Room ${r.num}:`) || 'Walk-in Guest';
+          r.guest = g.trim(); r.status = 'occupied';
+        } else if (r.status === 'occupied'){
+          r.status = 'cleaning'; r.guest = '';
+        } else {
+          r.status = 'available';
+        }
+        saveMod('rooms', list); renderBizModule();
+      }
+    } else if (act === 'room-bill'){
+      const r = loadMod('rooms', []).find(x => Number(x.id) === id);
+      if (r) logModSale(`Room ${r.num} (${r.type})`, r.rate, 0, 1);
+    } else if (act === 'queue-next'){
+      const list = loadMod('queue', []);
+      const x = list.find(i => Number(i.id) === id);
+      if (x){ x.status = x.status === 'waiting' ? 'serving' : 'done'; saveMod('queue', list); renderBizModule(); }
+    } else if (act === 'queue-bill'){
+      const x = loadMod('queue', []).find(i => Number(i.id) === id);
+      if (x) logModSale(`Token #${x.token} — ${x.name}`, x.fee || 0, 0, 1);
+    } else if (act === 'fee-toggle'){
+      const list = loadMod('fees', []);
+      const s = list.find(i => Number(i.id) === id);
+      if (s){
+        s.paid = !s.paid;
+        saveMod('fees', list);
+        renderBizModule();
+        if (s.paid) logModSale(`Fee: ${s.name} (${s.batch})`, s.fee, 0, 1);
+      }
+    } else if (act === 'order-next'){
+      const list = loadMod('orders', []);
+      const o = list.find(i => Number(i.id) === id);
+      if (o){
+        if (o.status === 'new') o.status = 'preparing';
+        else if (o.status === 'preparing') o.status = 'ready';
+        else { o.status = 'served'; logModSale(`${o.item} (${o.customer})`, o.price, 0, 1); }
+        saveMod('orders', list); renderBizModule();
+      }
+    } else if (act === 'appt-next'){
+      const list = loadMod('appointments', []);
+      const a = list.find(i => Number(i.id) === id);
+      if (a){
+        if (a.status === 'booked') a.status = 'in-service';
+        else { a.status = 'done'; logModSale(`${a.service} — ${a.client}`, a.price, 0, 1); }
+        saveMod('appointments', list); renderBizModule();
+      }
+    } else if (act === 'inv-adj'){
+      const list = loadMod('inventory', []);
+      const i = list.find(x => Number(x.id) === id);
+      if (i){ i.qty = Math.max(0, Number(i.qty || 0) + Number(btn.dataset.delta || 0)); saveMod('inventory', list); renderBizModule(); }
+    } else if (act === 'inv-sell'){
+      const list = loadMod('inventory', []);
+      const i = list.find(x => Number(x.id) === id);
+      if (i){
+        if (Number(i.qty) <= 0) return toast('Out of stock! Add stock first.');
+        i.qty = Number(i.qty) - 1;
+        saveMod('inventory', list); renderBizModule();
+        logModSale(i.name, i.price, i.cost || 0, 1);
+      }
+    } else if (act === 'size-sell'){
+      const sz = btn.dataset.sz;
+      const list = loadMod('sizes', []);
+      const g = list.find(x => Number(x.id) === id);
+      if (g && Number(g[sz]) > 0){
+        g[sz] = Number(g[sz]) - 1;
+        saveMod('sizes', list); renderBizModule();
+        logModSale(`${g.name} (${sz.toUpperCase()})`, g.price, g.cost || 0, 1);
+      }
+    } else if (act === 'piece-sell'){
+      const list = loadMod('pieces', []);
+      const p = list.find(x => Number(x.id) === id);
+      if (p){
+        const val = Number(p.grams||0) * Number(p.rate||0) + Number(p.making||0);
+        saveMod('pieces', list.filter(x => Number(x.id) !== id));
+        renderBizModule();
+        logModSale(`${p.name} (${p.grams}g)`, val, 0, 1);
+      }
+    } else if (act === 'fresh-sell'){
+      const kg = Number(btn.dataset.kg) || 1;
+      const list = loadMod('fresh', []);
+      const f = list.find(x => Number(x.id) === id);
+      if (f){
+        if (Number(f.rem) < kg) return toast(`Only ${Number(f.rem).toFixed(1)}kg left!`);
+        f.rem = Math.max(0, Number(f.rem) - kg);
+        saveMod('fresh', list); renderBizModule();
+        logModSale(`${f.name} (${kg}kg)`, Number(f.rate) * kg, Number(f.cost||0) * kg, 1);
+      }
+    } else if (act === 'bake-done'){
+      const list = loadMod('bakes', []);
+      const b = list.find(x => Number(x.id) === id);
+      if (b){
+        b.done = true; saveMod('bakes', list); renderBizModule();
+        logModSale(`${b.cake} — ${b.customer}`, b.total, 0, 1);
+      }
+    } else if (act === 'credit-remind'){
+      const c = loadMod('credit', []).find(x => Number(x.id) === id);
+      if (c){
+        const biz = currentUser()?.username || 'our store';
+        const msg = `Hi ${c.customer}, friendly reminder from ${biz}: your pending balance is ${rs(c.amount)} (${c.items}). Thank you!`;
+        const url = c.phone ? `https://wa.me/${c.phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    } else if (act === 'credit-pay'){
+      const list = loadMod('credit', []);
+      const c = list.find(x => Number(x.id) === id);
+      if (c){
+        c.paid = true; saveMod('credit', list); renderBizModule();
+        logModSale(`Khata Paid: ${c.customer}`, c.amount, 0, 1);
+      }
+    } else if (act === 'comm-next'){
+      const list = loadMod('commissions', []);
+      const c = list.find(x => Number(x.id) === id);
+      if (c){
+        if (c.status === 'design') c.status = 'crafting';
+        else if (c.status === 'crafting') c.status = 'ready';
+        else { c.status = 'delivered'; logModSale(`${c.item} — ${c.client}`, c.price, c.cost||0, 1); }
+        saveMod('commissions', list); renderBizModule();
+      }
+    } else if (act === 'print-next'){
+      const list = loadMod('printjobs', []);
+      const j = list.find(x => Number(x.id) === id);
+      if (j){
+        if (j.status === 'queued') j.status = 'printing';
+        else if (j.status === 'printing') j.status = 'ready';
+        else { j.status = 'picked'; logModSale(`${j.job} (${j.copies}x) — ${j.client}`, Number(j.copies)*Number(j.rate), 0, 1); }
+        saveMod('printjobs', list); renderBizModule();
+      }
+    }
+  });
+}
 
 // ---------- WHATSAPP INTEGRATION (wa.me deep links, zero API cost) ----------
 const WA_PHONE_KEY = 'bf_wa_number';
