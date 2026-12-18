@@ -196,8 +196,8 @@ function renderUsers(list) {
         <tr>
           <td>
             <div class="user-cell">
-              <b>${esc(u.username)}</b>
-              <small>${esc(u.email)}</small>
+              <b>${esc(u.businessName ? `${u.businessName}` : u.username)}</b>
+              <small>${esc(u.username)} · ${esc(u.email)}</small>
             </div>
           </td>
           <td>${esc(u.businessType || '–')}</td>
@@ -245,6 +245,7 @@ function filterUsers() {
     const matchesText =
       !q ||
       (u.username || '').toLowerCase().includes(q) ||
+      (u.businessName || '').toLowerCase().includes(q) ||
       (u.email || '').toLowerCase().includes(q) ||
       (u.businessType || '').toLowerCase().includes(q);
 

@@ -62,6 +62,7 @@ router.get('/overview', async (_req, res) => {
         id: p.id,
         email: p.email,
         username: p.username,
+        businessName: p.businessName || '',
         role,
         accessStatus: p.accessStatus || 'trial',
         effectiveStatus,

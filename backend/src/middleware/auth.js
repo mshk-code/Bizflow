@@ -20,6 +20,16 @@ export function invalidateAuthCache(accessToken, userId) {
   }
 }
 
+export function primeAuthCache(accessToken, user, profile) {
+  if (!accessToken || !user || !profile) return;
+  if (authCache.size >= AUTH_CACHE_MAX) authCache.clear();
+  authCache.set(tokenKey(accessToken), {
+    user,
+    profile,
+    expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+  });
+}
+
 export const ACCESS_COOKIE = 'bf_access_token';
 const TRIAL_DAYS = 14;
 
@@ -108,6 +118,7 @@ export async function ensureProfile(authUser) {
     authUser.user_metadata?.username?.trim() ||
     authUser.email?.split('@')[0] ||
     'User';
+  const businessName = String(authUser.user_metadata?.businessName || '').trim().slice(0, 80);
 
   const existing = await db
     .select()
@@ -125,6 +136,7 @@ export async function ensureProfile(authUser) {
       id: authUser.id,
       email: (authUser.email || '').toLowerCase(),
       username,
+      businessName,
       accessStatus: 'trial',
       trialEndsAt: defaultTrialEnd(),
       businessType: '',
@@ -149,6 +161,7 @@ export function formatProfile(p) {
     id: p.id,
     email: p.email,
     username: p.username,
+    businessName: p.businessName || '',
     role: p.role || 'user',
     accessStatus: p.accessStatus || 'trial',
     effectiveStatus,

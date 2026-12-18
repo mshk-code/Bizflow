@@ -889,11 +889,19 @@ function showForm(m){
   $('loginForm').hidden = m !== 'login';
   $('rErr').textContent = $('lErr').textContent = '';
 }
+let backendWarmed = false;
+function warmBackend(){
+  if (backendWarmed || !API_BASE) return;
+  backendWarmed = true;
+  fetch(API_BASE + '/api/health', { method: 'GET', mode: 'cors' }).catch(() => {});
+}
+
 function openAuth(m){
   showForm(m);
   $('authModal').classList.add('open');
   $('menu').classList.remove('open');
   document.body.style.overflow = 'hidden';
+  warmBackend();
 }
 function closeAuth(){
   $('authModal').classList.remove('open');
@@ -922,9 +930,12 @@ $('authClose').onclick = closeAuth;
 
 $('registerForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const username = $('rUser').value.trim(), email = $('rEmail').value.trim().toLowerCase(),
+  const username = $('rUser').value.trim(),
+        businessName = $('rBiz').value.trim(),
+        email = $('rEmail').value.trim().toLowerCase(),
         pass = $('rPass').value, pass2 = $('rPass2').value, err = m => $('rErr').textContent = m;
   if (username.length < 3) return err('Username must be at least 3 characters.');
+  if (businessName.length < 2) return err('Business name must be at least 2 characters.');
   if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a valid email address.');
   if (pass.length < 6) return err('Password must be at least 6 characters.');
   if (pass !== pass2) return err('Passwords do not match.');
@@ -932,7 +943,7 @@ $('registerForm').addEventListener('submit', async e => {
   const btn = e.target.querySelector('button[type="submit"]');
   btn.disabled = true; err('');
   try {
-    const data = await api('/api/auth/register', {method: 'POST', body: {username, email, password: pass}});
+    const data = await api('/api/auth/register', {method: 'POST', body: {username, businessName, email, password: pass}});
     e.target.reset();
     if (data.needsEmailConfirmation){
       showForm('login');
@@ -957,7 +968,8 @@ $('loginForm').addEventListener('submit', async e => {
   if (!email || !password) return $('lErr').textContent = 'Enter both email and password.';
 
   const btn = e.target.querySelector('button[type="submit"]');
-  btn.disabled = true; $('lErr').textContent = '';
+  const origTxt = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Signing in...'; $('lErr').textContent = '';
   try {
     const data = await api('/api/auth/login', {method: 'POST', body: {email, password}});
     if (data.session) saveTokens(data.session);
@@ -968,7 +980,7 @@ $('loginForm').addEventListener('submit', async e => {
   } catch (ex) {
     $('lErr').textContent = ex.message;
   } finally {
-    btn.disabled = false;
+    btn.disabled = false; btn.textContent = origTxt;
   }
 });
 
@@ -1144,9 +1156,9 @@ function applyBootstrap(data){
   if (!u || u.hasAccess === false) return showAccessBlocked(u);
   restoreCalc();
   document.body.classList.add('in-app');
-  $('dName').textContent = u.username;
+  $('dName').textContent = u.businessName || u.username;
   $('appHi').textContent = 'Hi, ' + u.username;
-  $('dAvatar').textContent = u.username[0].toUpperCase();
+  $('dAvatar').textContent = (u.businessName || u.username)[0].toUpperCase();
   updateType();
   const saved = u.lastView;
   showView(u.type ? (RESTORABLE.includes(saved) ? saved : 'dashboard') : 'type');
@@ -1611,22 +1623,34 @@ const navObs = new IntersectionObserver(entries => {
 }, {threshold: .5});
 document.querySelectorAll('#publicSite section[id]').forEach(s => navObs.observe(s));
 
-// ---------- 3D EFFECTS ----------
+// ---------- 3D EFFECTS (rAF-throttled for 60fps) ----------
 const hero = document.querySelector('.hero'), stage = $('stage');
-hero.addEventListener('mousemove', e => {
-  const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5;
-  stage.style.transform = `rotateY(${x * 22}deg) rotateX(${-y * 16}deg)`;
-});
-hero.addEventListener('mouseleave', () => stage.style.transform = '');
+if (hero && stage){
+  let heroRaf = 0;
+  hero.addEventListener('mousemove', e => {
+    if (heroRaf) return;
+    heroRaf = requestAnimationFrame(() => {
+      const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5;
+      stage.style.transform = `rotateY(${x * 22}deg) rotateX(${-y * 16}deg)`;
+      heroRaf = 0;
+    });
+  }, { passive: true });
+  hero.addEventListener('mouseleave', () => { stage.style.transform = ''; });
+}
 
 document.querySelectorAll('.card, .kpi').forEach(el => {
   el.classList.add('tilt');
+  let raf = 0;
   el.addEventListener('mousemove', e => {
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-    el.style.transform = `perspective(800px) rotateX(${-y * 10}deg) rotateY(${x * 10}deg) translateZ(8px)`;
-  });
-  el.addEventListener('mouseleave', () => el.style.transform = '');
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      el.style.transform = `perspective(800px) rotateX(${-y * 10}deg) rotateY(${x * 10}deg) translateZ(8px)`;
+      raf = 0;
+    });
+  }, { passive: true });
+  el.addEventListener('mouseleave', () => { el.style.transform = ''; });
 });
 
 const revealObs = new IntersectionObserver(entries => {

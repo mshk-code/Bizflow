@@ -15,6 +15,7 @@ export const profiles = pgTable('profiles', {
   id: uuid('id').primaryKey(),
   email: text('email').notNull(),
   username: text('username').notNull(),
+  businessName: text('business_name').notNull().default(''),
   role: text('role').notNull().default('user'),
   accessStatus: text('access_status').notNull().default('trial'),
   trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),

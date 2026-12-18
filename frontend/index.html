@@ -19,7 +19,7 @@
   <div class="nav-left">
    <button class="app-btn" id="appMenuBtn" aria-label="Open menu"><span></span><span></span><span></span></button>
    <a href="#home" class="logo" aria-label="BizFlow home">
-    <span class="logo-badge"><span class="logo-crop"><img src="logo.png" alt="BizFlow"></span></span>
+    <span class="logo-badge"><span class="logo-crop"><img src="logo.png" alt="BizFlow" decoding="async" fetchpriority="high"></span></span>
    </a>
   </div>
   <nav>
@@ -624,7 +624,8 @@
 
   <form class="auth-form" id="registerForm" novalidate>
    <h3>Register</h3>
-   <label for="rUser">Username</label><input id="rUser" autocomplete="username">
+   <label for="rUser">Username</label><input id="rUser" autocomplete="username" placeholder="Your username">
+   <label for="rBiz">Business Name</label><input id="rBiz" autocomplete="organization" placeholder="e.g. Sharma Bakery">
    <label for="rEmail">Email</label><input id="rEmail" type="email" autocomplete="email">
    <label for="rPass">Password</label>
    <div class="pass-wrap">
@@ -723,7 +724,7 @@
 </div>
 
 <!-- Bill scanner library (lazy-loaded on scan) -->
-<script src="config.js"></script>
-<script src="script.js"></script>
+<script src="config.js" defer></script>
+<script src="script.js" defer></script>
 </body>
 </html>

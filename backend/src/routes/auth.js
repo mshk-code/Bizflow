@@ -10,6 +10,7 @@ import {
   extractTokens,
   formatProfile,
   invalidateAuthCache,
+  primeAuthCache,
   resolveAuthUser,
   setAuthCookies,
 } from '../middleware/auth.js';
@@ -60,11 +61,17 @@ router.post('/register', authLimiter, async (req, res) => {
   try {
     if (!checkConfig(res)) return;
     const username = String(req.body?.username || '').trim();
+    const businessName = String(req.body?.businessName || '')
+      .replace(/[\x00-\x1F\x7F]/g, ' ')
+      .trim();
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
 
     if (username.length < 3 || username.length > 50) {
       return res.status(400).json({ error: 'Username must be between 3 and 50 characters.' });
+    }
+    if (businessName.length < 2 || businessName.length > 80) {
+      return res.status(400).json({ error: 'Business name must be between 2 and 80 characters.' });
     }
     if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
@@ -110,7 +117,7 @@ router.post('/register', authLimiter, async (req, res) => {
       email,
       password,
       options: {
-        data: { username },
+        data: { username, businessName },
       },
     });
 
@@ -127,7 +134,7 @@ router.post('/register', authLimiter, async (req, res) => {
     if (data.user) {
       profile = await ensureProfile({
         ...data.user,
-        user_metadata: { ...data.user.user_metadata, username },
+        user_metadata: { ...data.user.user_metadata, username, businessName },
       });
     }
 
@@ -172,8 +179,7 @@ async function signInWithCredentials(req, res) {
     return null;
   }
 
-  const profile = await ensureProfile(data.user);
-  return { session: data.session, profile };
+  return { session: data.session, authUser: data.user };
 }
 
 router.post('/login', authLimiter, async (req, res) => {
@@ -181,16 +187,26 @@ router.post('/login', authLimiter, async (req, res) => {
     const result = await signInWithCredentials(req, res);
     if (!result) return;
 
+    // Fetch profile and bootstrap data in parallel to save a DB round-trip
+    const [profile, boot] = await Promise.all([
+      ensureProfile(result.authUser),
+      getUserBootstrapData(result.authUser.id).catch(() => ({
+        sales: [],
+        monthly: Array(12).fill(0),
+        calculator: null,
+      })),
+    ]);
+
     setAuthCookies(res, result.session);
-    const formattedUser = formatProfile(result.profile);
-    const boot = formattedUser.hasAccess
-      ? await getUserBootstrapData(result.profile.id)
-      : { sales: [], monthly: Array(12).fill(0), calculator: null };
+    primeAuthCache(result.session.access_token, result.authUser, profile);
+    const formattedUser = formatProfile(profile);
 
     res.json({
       user: formattedUser,
       session: formatSession(result.session),
-      ...boot,
+      ...(formattedUser.hasAccess
+        ? boot
+        : { sales: [], monthly: Array(12).fill(0), calculator: null }),
     });
   } catch (err) {
     console.error('[BizFlow] /auth/login error:', err);
@@ -209,18 +225,20 @@ router.post('/admin/login', adminAuthLimiter, async (req, res) => {
       return;
     }
 
-    if (result.profile?.role !== 'admin') {
+    const profile = await ensureProfile(result.authUser);
+    if (profile?.role !== 'admin') {
       clearAuthCookies(res);
       securityAudit('ADMIN_LOGIN_NON_ADMIN', {
-        email: result.profile?.email,
+        email: profile?.email,
         ip: getClientIp(req),
       });
       return res.status(403).json({ error: 'This account does not have admin privileges.' });
     }
 
     setAuthCookies(res, result.session);
+    primeAuthCache(result.session.access_token, result.authUser, profile);
     res.json({
-      user: formatProfile(result.profile),
+      user: formatProfile(profile),
       session: formatSession(result.session),
     });
   } catch (err) {
