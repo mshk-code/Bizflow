@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.js';
 import bizRoutes from './routes/biz.js';
 import adminRoutes from './routes/admin.js';
+import whatsappRoutes from './routes/whatsapp.js';
 import {
   adminApiLimiter,
   generalApiLimiter,
@@ -77,7 +78,16 @@ app.use((req, res, next) => {
 });
 
 app.use('/api', requireJsonContentType);
-app.use(express.json({ limit: '100kb' }));
+app.use(
+  express.json({
+    limit: '100kb',
+    verify: (req, _res, buf) => {
+      if (req.originalUrl && req.originalUrl.startsWith('/api/whatsapp/webhook')) {
+        req.rawBody = buf;
+      }
+    },
+  })
+);
 app.use(cookieParser());
 app.use('/api', generalApiLimiter);
 
@@ -99,6 +109,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminApiLimiter, adminRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api', bizRoutes);
 
 app.use('/api', (_req, res) => {

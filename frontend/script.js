@@ -85,16 +85,522 @@ function toast(msg){
 // ---------- DATA (stored in Supabase Postgres via Drizzle API) ----------
 const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let sales = [], monthly = Array(12).fill(0), range = 12;
-const colors = ['#0b5cad','#1ec3f5','#0a2a5e','#5ab2ff','#7dd3fc','#1e40af'];
-const LINE = '#0b7fd1', GRID = '#dbe6f3', LABEL = '#5b6b82';
-const TIPS = {
-  'Clothing': 'Tip: include fabric, stitching, buttons, tags and packaging in your cost.',
-  'Jewellery': 'Tip: count metal, stones, findings, polishing and gift boxes in your cost.',
-  'Stationery': 'Tip: include paper, ink, binding and printing costs for every item.',
-  'Food': 'Tip: count ingredients, wastage, gas or electricity and packaging.',
-  'DIY / Handmade': 'Tip: count your own time as a cost. Use the Cost Calculator to find your real price.'
+let activeLine = '#0b7fd1';
+let colors = ['#0b5cad','#1ec3f5','#0a2a5e','#5ab2ff','#7dd3fc','#1e40af'];
+const GRID = '#dbe6f3', LABEL = '#5b6b82';
+
+const DEFAULT_PROFILE = {
+  badge: 'Small Business',
+  accent: '#0b5cad',
+  soft: '#e8f2ff',
+  border: '#c5dffb',
+  chart: ['#0b5cad','#1ec3f5','#0a2a5e','#5ab2ff','#7dd3fc','#1e40af'],
+  tip: 'Tip: use the Cost Calculator to find your real cost, then add your sales here.',
+  kpis: {
+    sales: 'Total sales', salesSub: 'Revenue from all sales',
+    profit: 'Total profit', orders: 'Total orders', ordersSub: 'Items sold',
+    top: 'Top product', topSub: 'By revenue',
+  },
+  chartTitle: 'Sales overview',
+  ringTitle: 'Top products',
+  addSaleTitle: 'Add a sale',
+  productPlaceholder: 'Product name',
+  thProduct: 'Product',
+  thQty: 'Qty',
+  calcTitle: 'Cost calculator',
+  calcBadge: 'Cost Estimator',
+  calcPlaceholder: 'e.g. Handmade item',
+  calcTip: 'Add every material, your time and extra costs to find your real cost and selling price.',
+  quickItems: [],
+  presetMats: [
+    { n: 'Main material', p: 300, b: 10, u: 1 },
+    { n: 'Packaging', p: 100, b: 20, u: 1 },
+  ],
+  botChips: ['What is my profit?', 'Top product', 'Slow movers', 'Lowest margin', 'Price for cost 200 at 40%'],
 };
-const DEFAULT_TIP = 'Tip: use the Cost Calculator to find your real cost, then add your sales here.';
+
+const BUSINESS_PROFILES = {
+  'Clothing': {
+    badge: 'Apparel & Fashion',
+    accent: '#4f46e5',
+    soft: '#eef2ff',
+    border: '#c7d2fe',
+    chart: ['#4f46e5','#818cf8','#312e81','#6366f1','#a5b4fc','#4338ca'],
+    tip: 'Tip: include fabric, stitching, buttons, labels, tags and garment bags in your cost.',
+    kpis: {
+      sales: 'Garment revenue', salesSub: 'Total boutique sales',
+      profit: 'Apparel profit', orders: 'Pieces sold', ordersSub: 'Garments moved',
+      top: 'Bestselling style', topSub: 'Top revenue piece',
+    },
+    chartTitle: 'Boutique sales trend',
+    ringTitle: 'Top styles',
+    addSaleTitle: 'Log a garment sale',
+    productPlaceholder: 'e.g. Cotton Kurti (M)',
+    thProduct: 'Style / Garment',
+    thQty: 'Pcs',
+    calcTitle: 'Garment cost calculator',
+    calcBadge: 'Apparel Costing',
+    calcPlaceholder: 'e.g. Linen Shirt',
+    calcTip: 'Calculate fabric, tailoring, trims and packaging cost per garment.',
+    quickItems: [
+      { n: 'Cotton Kurti', p: 799, c: 380 },
+      { n: 'Linen Shirt', p: 1199, c: 560 },
+      { n: 'Tote Bag', p: 399, c: 165 },
+    ],
+    presetMats: [
+      { n: 'Cotton fabric (m)', p: 900, b: 5, u: 2 },
+      { n: 'Stitching & tailoring', p: 600, b: 4, u: 1 },
+      { n: 'Buttons, labels & tags', p: 120, b: 20, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 380 at 45%', 'Slow movers'],
+  },
+  'Jewellery': {
+    badge: 'Jewellery Studio',
+    accent: '#b45309',
+    soft: '#fffbeb',
+    border: '#fde68a',
+    chart: ['#b45309','#f59e0b','#78350f','#d97706','#fcd34d','#92400e'],
+    tip: 'Tip: count metal, beads/stones, clasps, polishing and gift boxes in your cost.',
+    kpis: {
+      sales: 'Jewellery sales', salesSub: 'All pieces sold',
+      profit: 'Making profit', orders: 'Pieces sold', ordersSub: 'Orders fulfilled',
+      top: 'Top design', topSub: 'Best earning piece',
+    },
+    chartTitle: 'Collection sales trend',
+    ringTitle: 'Top designs',
+    addSaleTitle: 'Log a jewellery sale',
+    productPlaceholder: 'e.g. Beaded Bracelet',
+    thProduct: 'Design / Piece',
+    thQty: 'Pcs',
+    calcTitle: 'Jewellery cost calculator',
+    calcBadge: 'Making Cost',
+    calcPlaceholder: 'e.g. Pendant Necklace',
+    calcTip: 'Track metal, stones, findings, polishing and velvet box cost per piece.',
+    quickItems: [
+      { n: 'Beaded Bracelet', p: 450, c: 170 },
+      { n: 'Silver Studs', p: 890, c: 410 },
+      { n: 'Pendant Set', p: 1499, c: 690 },
+    ],
+    presetMats: [
+      { n: 'Metal / chain', p: 750, b: 10, u: 1 },
+      { n: 'Stones / beads pack', p: 400, b: 20, u: 2 },
+      { n: 'Gift box & polishing', p: 250, b: 10, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 170 at 55%', 'Slow movers'],
+  },
+  'Stationery': {
+    badge: 'Paper & Print Studio',
+    accent: '#0f766e',
+    soft: '#f0fdfa',
+    border: '#99f6e4',
+    chart: ['#0f766e','#14b8a6','#134e4a','#0d9488','#5eead4','#115e59'],
+    tip: 'Tip: include paper GSM cost, printer ink, binding, lamination and sleeves.',
+    kpis: {
+      sales: 'Store & print sales', salesSub: 'All stationery orders',
+      profit: 'Batch profit', orders: 'Units sold', ordersSub: 'Items shipped',
+      top: 'Top item', topSub: 'Most popular print',
+    },
+    chartTitle: 'Stationery sales trend',
+    ringTitle: 'Top items',
+    addSaleTitle: 'Log a stationery sale',
+    productPlaceholder: 'e.g. A5 Spiral Planner',
+    thProduct: 'Item',
+    thQty: 'Units',
+    calcTitle: 'Print & stationery calculator',
+    calcBadge: 'Batch Costing',
+    calcPlaceholder: 'e.g. Sticker Sheet Pack',
+    calcTip: 'Find real cost per notebook, planner or print pack including binding.',
+    quickItems: [
+      { n: 'A5 Journal', p: 299, c: 115 },
+      { n: 'Sticker Pack', p: 120, c: 35 },
+      { n: 'Planner Book', p: 549, c: 220 },
+    ],
+    presetMats: [
+      { n: 'Paper sheets (pack)', p: 320, b: 100, u: 20 },
+      { n: 'Ink & printing', p: 450, b: 50, u: 1 },
+      { n: 'Binding & cover sleeve', p: 180, b: 10, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 115 at 50%', 'Slow movers'],
+  },
+  'Food': {
+    badge: 'Kitchen & Bakery',
+    accent: '#be123c',
+    soft: '#fff1f2',
+    border: '#fecdd3',
+    chart: ['#be123c','#f43f5e','#881337','#e11d48','#fda4af','#9f1239'],
+    tip: 'Tip: count ingredients, wastage, gas/electricity, containers and delivery bags.',
+    kpis: {
+      sales: 'Kitchen revenue', salesSub: 'All food & bake orders',
+      profit: 'Food profit', orders: 'Orders served', ordersSub: 'Boxes / portions sold',
+      top: 'Bestseller dish', topSub: 'Most ordered item',
+    },
+    chartTitle: 'Kitchen sales trend',
+    ringTitle: 'Top dishes & boxes',
+    addSaleTitle: 'Log a food order',
+    productPlaceholder: 'e.g. Chocolate Brownie Box',
+    thProduct: 'Dish / Item',
+    thQty: 'Orders',
+    calcTitle: 'Recipe cost calculator',
+    calcBadge: 'Recipe Costing',
+    calcPlaceholder: 'e.g. Cupcake Box of 6',
+    calcTip: 'Calculate ingredient, gas/power and box cost per batch before pricing.',
+    quickItems: [
+      { n: 'Brownie Box', p: 350, c: 140 },
+      { n: 'Cupcake Set', p: 480, c: 210 },
+      { n: 'Cold Brew', p: 180, c: 55 },
+    ],
+    presetMats: [
+      { n: 'Main ingredients', p: 600, b: 10, u: 1 },
+      { n: 'Gas / electricity', p: 150, b: 10, u: 1 },
+      { n: 'Food box & stickers', p: 200, b: 10, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 140 at 55%', 'Slow movers'],
+  },
+  'DIY / Handmade': {
+    badge: 'Maker Workshop',
+    accent: '#6d28d9',
+    soft: '#f5f3ff',
+    border: '#ddd6fe',
+    chart: ['#6d28d9','#a78bfa','#4c1d95','#7c3aed','#c4b5fd','#5b21b6'],
+    tip: 'Tip: count your own crafting hours as a cost! Never underprice handmade work.',
+    kpis: {
+      sales: 'Shop revenue', salesSub: 'All handmade sales',
+      profit: 'Craft profit', orders: 'Items crafted & sold', ordersSub: 'Total pieces',
+      top: 'Top creation', topSub: 'Best earning craft',
+    },
+    chartTitle: 'Workshop sales trend',
+    ringTitle: 'Top creations',
+    addSaleTitle: 'Log a handmade sale',
+    productPlaceholder: 'e.g. Soy Scented Candle',
+    thProduct: 'Creation',
+    thQty: 'Qty',
+    calcTitle: 'DIY cost calculator',
+    calcBadge: 'Maker Costing',
+    calcPlaceholder: 'e.g. Resin Keychain',
+    calcTip: 'Add raw materials, your hourly rate, moulds/yarn and gift wrap.',
+    quickItems: [
+      { n: 'Soy Candle', p: 420, c: 160 },
+      { n: 'Resin Keychain', p: 199, c: 65 },
+      { n: 'Crochet Coaster', p: 250, c: 90 },
+    ],
+    presetMats: [
+      { n: 'Wax / resin / yarn', p: 500, b: 10, u: 1 },
+      { n: 'Wicks / moulds / hooks', p: 240, b: 12, u: 1 },
+      { n: 'Ribbon & gift wrap', p: 150, b: 15, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 160 at 50%', 'Slow movers'],
+  },
+  'Retail Store': {
+    badge: 'Retail Shop',
+    accent: '#0284c7',
+    soft: '#f0f9ff',
+    border: '#bae6fd',
+    chart: ['#0284c7','#38bdf8','#0c4a6e','#0ea5e9','#7dd3fc','#0369a1'],
+    tip: 'Tip: track wholesale purchase cost, store bags and daily fast-moving items.',
+    kpis: {
+      sales: 'Counter revenue', salesSub: 'All in-store sales',
+      profit: 'Retail profit', orders: 'Items billed', ordersSub: 'Total units sold',
+      top: 'Top SKU', topSub: 'Highest selling item',
+    },
+    chartTitle: 'Store sales trend',
+    ringTitle: 'Top selling items',
+    addSaleTitle: 'Log a counter sale',
+    productPlaceholder: 'e.g. Steel Water Bottle',
+    thProduct: 'Item / SKU',
+    thQty: 'Units',
+    calcTitle: 'Retail margin calculator',
+    calcBadge: 'Retail Costing',
+    calcPlaceholder: 'e.g. Gift Hamper',
+    calcTip: 'Include wholesale price, transport, carry bags and shelf margin.',
+    quickItems: [
+      { n: 'Water Bottle', p: 299, c: 160 },
+      { n: 'Phone Stand', p: 199, c: 85 },
+      { n: 'Lunch Box', p: 449, c: 250 },
+    ],
+    presetMats: [
+      { n: 'Wholesale stock', p: 1500, b: 10, u: 1 },
+      { n: 'Transport / freight', p: 200, b: 10, u: 1 },
+      { n: 'Carry bags & labels', p: 100, b: 20, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 160 at 40%', 'Slow movers'],
+  },
+  'Grocery': {
+    badge: 'Grocery & Kirana',
+    accent: '#15803d',
+    soft: '#f0fdf4',
+    border: '#bbf7d0',
+    chart: ['#15803d','#22c55e','#14532d','#16a34a','#86efac','#166534'],
+    tip: 'Tip: keep thin-margin staples balanced with higher-margin snacks & dry fruits.',
+    kpis: {
+      sales: 'Store sales', salesSub: 'All grocery bills',
+      profit: 'Daily margin', orders: 'Items sold', ordersSub: 'Packs & kg moved',
+      top: 'Fastest mover', topSub: 'Top revenue grocery',
+    },
+    chartTitle: 'Grocery sales trend',
+    ringTitle: 'Top staples & items',
+    addSaleTitle: 'Log a grocery sale',
+    productPlaceholder: 'e.g. Basmati Rice 5kg',
+    thProduct: 'Item / Pack',
+    thQty: 'Qty',
+    calcTitle: 'Grocery pack calculator',
+    calcBadge: 'Pack Margin',
+    calcPlaceholder: 'e.g. Dry Fruit Combo',
+    calcTip: 'Factor in bulk sack cost, weighing loss, pouches and delivery.',
+    quickItems: [
+      { n: 'Rice 5kg', p: 420, c: 345 },
+      { n: 'Cooking Oil 1L', p: 165, c: 138 },
+      { n: 'Mixed Nuts 250g', p: 320, c: 215 },
+    ],
+    presetMats: [
+      { n: 'Wholesale bulk stock', p: 2000, b: 20, u: 1 },
+      { n: 'Pouches / carry bags', p: 150, b: 50, u: 1 },
+      { n: 'Local delivery', p: 200, b: 20, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 215 at 30%', 'Slow movers'],
+  },
+  'Restaurant / Cafe': {
+    badge: 'Restaurant & Cafe',
+    accent: '#c2410c',
+    soft: '#fff7ed',
+    border: '#fed7aa',
+    chart: ['#c2410c','#f97316','#7c2d12','#ea580c','#fdba74','#9a3412'],
+    tip: 'Tip: count raw ingredients, prep wastage, gas, takeaway boxes and staff time.',
+    kpis: {
+      sales: 'Cafe revenue', salesSub: 'Dine-in & takeaway',
+      profit: 'Menu profit', orders: 'Orders served', ordersSub: 'Plates & cups sold',
+      top: 'Signature item', topSub: 'Top earning dish',
+    },
+    chartTitle: 'Menu sales trend',
+    ringTitle: 'Top menu items',
+    addSaleTitle: 'Log a cafe order',
+    productPlaceholder: 'e.g. Iced Latte',
+    thProduct: 'Dish / Drink',
+    thQty: 'Qty',
+    calcTitle: 'Menu item cost calculator',
+    calcBadge: 'Food Costing',
+    calcPlaceholder: 'e.g. Paneer Wrap',
+    calcTip: 'Aim to keep raw food cost around 28–35% of your selling price.',
+    quickItems: [
+      { n: 'Iced Latte', p: 180, c: 55 },
+      { n: 'Cold Sandwich', p: 160, c: 62 },
+      { n: 'Pasta Bowl', p: 260, c: 95 },
+    ],
+    presetMats: [
+      { n: 'Ingredients per batch', p: 800, b: 10, u: 1 },
+      { n: 'Takeaway cup / box', p: 250, b: 25, u: 1 },
+      { n: 'Gas & electricity', p: 180, b: 10, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 62 at 60%', 'Slow movers'],
+  },
+  'Bakery': {
+    badge: 'Bakery & Patisserie',
+    accent: '#d97706',
+    soft: '#fffbeb',
+    border: '#fde68a',
+    chart: ['#d97706','#fbbf24','#78350f','#f59e0b','#fcd34d','#b45309'],
+    tip: 'Tip: include flour, butter, cream, oven power, cake boards and boxes in every order.',
+    kpis: {
+      sales: 'Bakery revenue', salesSub: 'Custom & counter bakes',
+      profit: 'Bake profit', orders: 'Bakes sold', ordersSub: 'Cakes, loaves & boxes',
+      top: 'Bestselling bake', topSub: 'Top revenue item',
+    },
+    chartTitle: 'Bakery sales trend',
+    ringTitle: 'Top bakes',
+    addSaleTitle: 'Log a bakery sale',
+    productPlaceholder: 'e.g. Truffle Cake 500g',
+    thProduct: 'Bake / Cake',
+    thQty: 'Qty',
+    calcTitle: 'Cake & bake cost calculator',
+    calcBadge: 'Recipe Costing',
+    calcPlaceholder: 'e.g. Red Velvet Cake 1kg',
+    calcTip: 'Include butter, cream, oven time, cake board, ribbon and topper.',
+    quickItems: [
+      { n: 'Truffle Cake 500g', p: 650, c: 280 },
+      { n: 'Croissant Pack', p: 280, c: 110 },
+      { n: 'Cupcake Box (6)', p: 420, c: 165 },
+    ],
+    presetMats: [
+      { n: 'Flour, sugar & butter', p: 700, b: 5, u: 1 },
+      { n: 'Chocolate / cream', p: 500, b: 5, u: 1 },
+      { n: 'Cake board & box', p: 250, b: 5, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 280 at 55%', 'Slow movers'],
+  },
+  'Salon & Spa': {
+    badge: 'Salon & Beauty Studio',
+    accent: '#db2777',
+    soft: '#fdf2f8',
+    border: '#fbcfe8',
+    chart: ['#db2777','#f472b6','#831843','#ec4899','#f9a8d4','#be185d'],
+    tip: 'Tip: count product usage per service, staff time, disposables and chair overhead.',
+    kpis: {
+      sales: 'Service revenue', salesSub: 'All bookings & retail',
+      profit: 'Studio profit', orders: 'Appointments', ordersSub: 'Services completed',
+      top: 'Top service', topSub: 'Highest earning booking',
+    },
+    chartTitle: 'Bookings revenue trend',
+    ringTitle: 'Top services',
+    addSaleTitle: 'Log a service / booking',
+    productPlaceholder: 'e.g. Haircut & Styling',
+    thProduct: 'Service / Package',
+    thQty: 'Clients',
+    calcTitle: 'Service pricing calculator',
+    calcBadge: 'Service Costing',
+    calcPlaceholder: 'e.g. Hydra Facial',
+    calcTip: 'Include cream/serum cost per client, disposables and your service time.',
+    quickItems: [
+      { n: 'Haircut & Style', p: 500, c: 90 },
+      { n: 'Classic Facial', p: 1200, c: 320 },
+      { n: 'Manicure Set', p: 650, c: 140 },
+    ],
+    presetMats: [
+      { n: 'Product / serum used', p: 1200, b: 10, u: 1 },
+      { n: 'Towels & disposables', p: 300, b: 15, u: 1 },
+      { n: 'Electricity / AC', p: 400, b: 20, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 320 at 65%', 'Slow movers'],
+  },
+  'Clinic / Dispensary': {
+    badge: 'Clinic & Healthcare',
+    accent: '#0d9488',
+    soft: '#f0fdfa',
+    border: '#99f6e4',
+    chart: ['#0d9488','#2dd4bf','#134e4a','#14b8a6','#5eead4','#0f766e'],
+    tip: 'Tip: separate consultation fees from medicine/supply costs for accurate margins.',
+    kpis: {
+      sales: 'Clinic revenue', salesSub: 'Consults & pharmacy',
+      profit: 'Net earnings', orders: 'Patients / tokens', ordersSub: 'Visits completed',
+      top: 'Top service / med', topSub: 'Highest revenue item',
+    },
+    chartTitle: 'Clinic collections trend',
+    ringTitle: 'Top services & meds',
+    addSaleTitle: 'Log a visit / bill',
+    productPlaceholder: 'e.g. Consultation Fee',
+    thProduct: 'Service / Medicine',
+    thQty: 'Tokens',
+    calcTitle: 'Clinic & supply cost calculator',
+    calcBadge: 'Clinic Costing',
+    calcPlaceholder: 'e.g. Wellness Checkup',
+    calcTip: 'Calculate lab kit, consumables, staff time and prescription cost.',
+    quickItems: [
+      { n: 'Consultation Fee', p: 400, c: 30 },
+      { n: 'General Checkup', p: 750, c: 180 },
+      { n: 'Basic Med Pack', p: 250, c: 145 },
+    ],
+    presetMats: [
+      { n: 'Medicines / kits', p: 1000, b: 10, u: 1 },
+      { n: 'Gloves & consumables', p: 250, b: 25, u: 1 },
+      { n: 'Lab / sterilization', p: 300, b: 10, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 180 at 50%', 'Slow movers'],
+  },
+  'Hotel / Homestay': {
+    badge: 'Hospitality & Stays',
+    accent: '#1d4ed8',
+    soft: '#eff6ff',
+    border: '#bfdbfe',
+    chart: ['#1d4ed8','#60a5fa','#1e3a8a','#3b82f6','#93c5fd','#1e40af'],
+    tip: 'Tip: count housekeeping, laundry, toiletries, breakfast and OTA commissions.',
+    kpis: {
+      sales: 'Booking revenue', salesSub: 'Rooms & add-on stays',
+      profit: 'Stay profit', orders: 'Room nights', ordersSub: 'Bookings completed',
+      top: 'Top room / package', topSub: 'Most booked stay',
+    },
+    chartTitle: 'Occupancy revenue trend',
+    ringTitle: 'Top room types',
+    addSaleTitle: 'Log a room booking',
+    productPlaceholder: 'e.g. Deluxe Room (1 night)',
+    thProduct: 'Room / Package',
+    thQty: 'Nights',
+    calcTitle: 'Room cost calculator',
+    calcBadge: 'Stay Costing',
+    calcPlaceholder: 'e.g. Weekend Suite',
+    calcTip: 'Factor in cleaning, laundry, utilities, breakfast and platform fees.',
+    quickItems: [
+      { n: 'Standard Room', p: 1800, c: 520 },
+      { n: 'Deluxe Room', p: 2800, c: 760 },
+      { n: 'Breakfast Add-on', p: 350, c: 130 },
+    ],
+    presetMats: [
+      { n: 'Housekeeping & laundry', p: 1000, b: 5, u: 1 },
+      { n: 'Toiletries & linen', p: 450, b: 10, u: 1 },
+      { n: 'Power & breakfast', p: 800, b: 5, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 760 at 60%', 'Slow movers'],
+  },
+  'Fish & Meat': {
+    badge: 'Fresh Market',
+    accent: '#dc2626',
+    soft: '#fef2f2',
+    border: '#fecaca',
+    chart: ['#dc2626','#f87171','#7f1d1d','#ef4444','#fca5a5','#b91c1c'],
+    tip: 'Tip: factor in cleaning/trimming weight loss, ice storage and cutting bags.',
+    kpis: {
+      sales: 'Market sales', salesSub: 'Daily counter revenue',
+      profit: 'Net margin', orders: 'Kg / packs sold', ordersSub: 'Total orders',
+      top: 'Top cut / catch', topSub: 'Highest revenue item',
+    },
+    chartTitle: 'Market sales trend',
+    ringTitle: 'Top cuts & catches',
+    addSaleTitle: 'Log a fresh sale',
+    productPlaceholder: 'e.g. Chicken Breast 1kg',
+    thProduct: 'Cut / Catch',
+    thQty: 'Kg/Qty',
+    calcTitle: 'Weight & cut cost calculator',
+    calcBadge: 'Yield Costing',
+    calcPlaceholder: 'e.g. Boneless Fillet 1kg',
+    calcTip: 'Include wholesale rate, ice/chilling, trim wastage and packaging.',
+    quickItems: [
+      { n: 'Chicken Curry Cut', p: 260, c: 185 },
+      { n: 'Fresh Prawns 500g', p: 380, c: 265 },
+      { n: 'Mutton Cut 500g', p: 460, c: 340 },
+    ],
+    presetMats: [
+      { n: 'Wholesale stock (kg)', p: 1800, b: 10, u: 1 },
+      { n: 'Ice & cold storage', p: 200, b: 10, u: 1 },
+      { n: 'Clean packs & bags', p: 120, b: 20, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 185 at 30%', 'Slow movers'],
+  },
+  'Tuition / Coaching': {
+    badge: 'Education & Coaching',
+    accent: '#7e22ce',
+    soft: '#faf5ff',
+    border: '#e9d5ff',
+    chart: ['#7e22ce','#a855f7','#581c87','#9333ea','#d8b4fe','#6b21a8'],
+    tip: 'Tip: track monthly fee collections, printed notes/tests and classroom overhead.',
+    kpis: {
+      sales: 'Fee revenue', salesSub: 'All student fees collected',
+      profit: 'Center profit', orders: 'Enrollments', ordersSub: 'Students / batches',
+      top: 'Top course', topSub: 'Highest earning batch',
+    },
+    chartTitle: 'Fee collection trend',
+    ringTitle: 'Top courses & batches',
+    addSaleTitle: 'Log a fee payment',
+    productPlaceholder: 'e.g. Maths Batch (Monthly)',
+    thProduct: 'Course / Batch',
+    thQty: 'Students',
+    calcTitle: 'Batch fee calculator',
+    calcBadge: 'Course Costing',
+    calcPlaceholder: 'e.g. Crash Course Batch',
+    calcTip: 'Include study material printing, rent share and teaching hours per batch.',
+    quickItems: [
+      { n: 'Maths Monthly', p: 1500, c: 220 },
+      { n: 'Science Batch', p: 1800, c: 280 },
+      { n: 'Printed Notes', p: 350, c: 120 },
+    ],
+    presetMats: [
+      { n: 'Study notes printing', p: 1200, b: 10, u: 1 },
+      { n: 'Room rent / Wi-Fi share', p: 1500, b: 10, u: 1 },
+      { n: 'Test papers & stationery', p: 300, b: 15, u: 1 },
+    ],
+    botChips: ['What is my profit?', 'Top product', 'Lowest margin', 'Price for cost 280 at 75%', 'Slow movers'],
+  },
+};
+
+function getBizProfile(type){
+  return BUSINESS_PROFILES[type] || DEFAULT_PROFILE;
+}
 
 // ---------- OPENING SCREEN ----------
 (function initSplash(){
@@ -156,15 +662,15 @@ function renderChart(){
     const yy = pad + i * (H - pad * 2) / 3;
     grid += `<line x1="${pad}" x2="${W-pad}" y1="${yy}" y2="${yy}" stroke="${GRID}"/>`;
   }
-  const dots = data.map((v,i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${LINE}" stroke-width="2.5"><title>${labels[i]}: ${rs(v)}</title></circle>`).join('');
+  const dots = data.map((v,i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="#fff" stroke="${activeLine}" stroke-width="2.5"><title>${labels[i]}: ${rs(v)}</title></circle>`).join('');
   const lbl = labels.map((l,i) => `<text x="${x(i)}" y="${H-6}" fill="${LABEL}" font-size="11" text-anchor="middle">${l}</text>`).join('');
   $('chart').innerHTML = `
     <defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1e90ff" stop-opacity=".30"/><stop offset="1" stop-color="#1e90ff" stop-opacity="0"/>
+      <stop offset="0" stop-color="${activeLine}" stop-opacity=".28"/><stop offset="1" stop-color="${activeLine}" stop-opacity="0"/>
     </linearGradient></defs>
     ${grid}
     <polygon points="${x(0)},${H-pad} ${pts} ${x(data.length-1)},${H-pad}" fill="url(#gr)"/>
-    <polyline points="${pts}" fill="none" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/>
+    <polyline points="${pts}" fill="none" stroke="${activeLine}" stroke-width="3" stroke-linejoin="round"/>
     ${dots}${lbl}`;
 }
 function renderRing(){
@@ -184,11 +690,122 @@ function renderTable(){
     <tr>
       <td>${esc(s.name)}</td><td>${s.qty}</td><td>${rs(s.price * s.qty)}</td>
       <td class="${s.price >= s.cost ? 'pos' : 'neg'}">${rs((s.price - s.cost) * s.qty)}</td>
-      <td><button class="del" data-id="${s.id}" aria-label="Delete">×</button></td>
+      <td>
+        <div class="row-actions">
+          <button type="button" class="wa-row-btn" data-wa-id="${s.id}" aria-label="Share receipt on WhatsApp" title="Send receipt on WhatsApp">
+            <svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
+          </button>
+          <button type="button" class="del" data-id="${s.id}" aria-label="Delete">×</button>
+        </div>
+      </td>
     </tr>`).join('')
     || '<tr><td colspan="5" class="empty">No sales yet. Add your first sale above.</td></tr>';
 }
-function renderAll(){ renderKPIs(); renderChart(); renderRing(); renderTable(); }
+function renderInsights(){
+  const scoreEl = $('healthScore'), ringEl = $('healthRing'), lblEl = $('healthLabel');
+  const aovEl = $('ueAov'), profEl = $('ueProfit'), healthyEl = $('ueHealthy'), listEl = $('insightsList');
+  if (!scoreEl || !listEl) return;
+
+  if (!sales.length){
+    scoreEl.textContent = '–';
+    lblEl.textContent = 'Add sales';
+    ringEl.style.background = `conic-gradient(${GRID} 0 100%)`;
+    aovEl.textContent = '₹ 0';
+    profEl.textContent = '₹ 0';
+    healthyEl.textContent = '0 / 0';
+    listEl.innerHTML = `<li class="insight-item"><i class="insight-dot"></i><span>Log your first sale above (or tap a quick-fill preset) to unlock your live Profit Health Score, margin alerts, and pricing suggestions.</span></li>`;
+    return;
+  }
+
+  const map = {};
+  let totalRev = 0, totalProfit = 0, totalQty = 0;
+  sales.forEach(s => {
+    const rev = s.price * s.qty;
+    const cost = s.cost * s.qty;
+    const pft = rev - cost;
+    totalRev += rev;
+    totalProfit += pft;
+    totalQty += s.qty;
+    if (!map[s.name]) map[s.name] = { name: s.name, qty: 0, rev: 0, cost: 0, profit: 0 };
+    map[s.name].qty += s.qty;
+    map[s.name].rev += rev;
+    map[s.name].cost += cost;
+    map[s.name].profit += pft;
+  });
+
+  const items = Object.values(map).map(p => ({
+    ...p,
+    avgPrice: p.qty ? p.rev / p.qty : 0,
+    avgCost: p.qty ? p.cost / p.qty : 0,
+    margin: p.rev ? (p.profit / p.rev) * 100 : 0,
+  }));
+
+  const overallMargin = totalRev ? (totalProfit / totalRev) * 100 : 0;
+  const losers = items.filter(p => p.profit < 0).sort((a, b) => a.profit - b.profit);
+  const lowMargin = items.filter(p => p.profit >= 0 && p.margin < 25).sort((a, b) => a.margin - b.margin);
+  const healthyItems = items.filter(p => p.margin >= 25);
+  const topDriver = items.slice().sort((a, b) => b.profit - a.profit)[0];
+  const topShare = totalProfit > 0 && topDriver ? (topDriver.profit / totalProfit) * 100 : 0;
+
+  // Profit Health Score (0-100)
+  let score = Math.round(Math.min(60, Math.max(0, overallMargin * 1.6)));
+  score += Math.round((healthyItems.length / items.length) * 25);
+  if (items.length >= 2 && topShare < 70) score += 15;
+  else if (items.length >= 2) score += 7;
+  score -= losers.length * 12;
+  score = Math.max(5, Math.min(100, score));
+
+  const ringColor = score >= 80 ? '#16a34a' : score >= 55 ? activeLine : score >= 30 ? '#d97706' : '#e11d48';
+  const label = score >= 80 ? 'Strong profit' : score >= 55 ? 'Healthy' : score >= 30 ? 'Needs work' : 'At risk';
+  scoreEl.textContent = String(score);
+  lblEl.textContent = label;
+  ringEl.style.background = `conic-gradient(${ringColor} ${score}%, #e6edf7 0)`;
+
+  aovEl.textContent = rs(totalQty ? totalRev / totalQty : 0);
+  profEl.textContent = rs(totalQty ? totalProfit / totalQty : 0);
+  healthyEl.textContent = `${healthyItems.length} / ${items.length}`;
+
+  const notes = [];
+  if (losers.length){
+    const worst = losers[0];
+    const breakEven = Math.ceil(worst.avgCost);
+    notes.push({
+      cls: 'bad',
+      html: `<b>Loss alert:</b> <b>${esc(worst.name)}</b> lost <b>${rs(Math.abs(worst.profit))}</b>. Raise its price above <b>${rs(breakEven)}</b> just to break even.`,
+    });
+  }
+  if (lowMargin.length){
+    const lm = lowMargin[0];
+    const targetPrice = Math.ceil(lm.avgCost / 0.65);
+    notes.push({
+      cls: 'warn',
+      html: `<b>Thin margin:</b> <b>${esc(lm.name)}</b> earns only <b>${Math.round(lm.margin)}%</b>. Pricing around <b>${rs(targetPrice)}</b> targets a healthy 35% margin.`,
+    });
+  }
+  if (topDriver && topDriver.profit > 0){
+    notes.push({
+      cls: 'good',
+      html: `<b>Top profit driver:</b> <b>${esc(topDriver.name)}</b> generates <b>${Math.round(topShare)}%</b> of your total profit (${rs(topDriver.profit)}).`,
+    });
+  }
+  if (items.length >= 2 && topShare >= 70){
+    notes.push({
+      cls: 'warn',
+      html: `<b>Concentration risk:</b> Over 70% of your profit depends on <b>${esc(topDriver.name)}</b>. Promote another high-margin item to diversify.`,
+    });
+  } else if (overallMargin >= 35 && !losers.length){
+    notes.push({
+      cls: 'good',
+      html: `<b>Strong margins:</b> Your overall profit margin is <b>${Math.round(overallMargin)}%</b> with zero loss-making items. Keep it up!`,
+    });
+  }
+
+  listEl.innerHTML = notes.slice(0, 4).map(n =>
+    `<li class="insight-item ${n.cls}"><i class="insight-dot"></i><span>${n.html}</span></li>`
+  ).join('');
+}
+
+function renderAll(){ renderKPIs(); renderChart(); renderRing(); renderTable(); renderInsights(); }
 
 // ---------- OPTIMISTIC SALES ADD / DELETE ----------
 $('saleForm').addEventListener('submit', async e => {
@@ -221,6 +838,13 @@ $('saleForm').addEventListener('submit', async e => {
   }
 });
 $('rows').addEventListener('click', async e => {
+  const waBtn = e.target.closest('[data-wa-id]');
+  if (waBtn){
+    const s = sales.find(x => String(x.id) === String(waBtn.dataset.waId));
+    if (s) openWhatsApp(buildSaleReceipt(s));
+    return;
+  }
+
   const b = e.target.closest('.del');
   if (!b) return;
   const id = b.dataset.id;
@@ -377,6 +1001,7 @@ function showView(v){
   window.scrollTo(0, 0);
   if (v === 'dashboard') renderAll();
   if (v === 'type') prepType();
+  if (v === 'whatsapp' && typeof prepWhatsAppStudio === 'function') prepWhatsAppStudio();
   const u = currentUser();
   if (u && RESTORABLE.includes(v) && u.lastView !== v){
     u.lastView = v;
@@ -387,10 +1012,84 @@ function showView(v){
 function updateType(){
   const u = currentUser();
   if (!u) return;
+  const p = getBizProfile(u.type);
+
+  // Apply per-business theme accent & chart palette
+  const appEl = $('app');
+  if (appEl){
+    appEl.style.setProperty('--biz-accent', p.accent);
+    appEl.style.setProperty('--biz-soft', p.soft);
+    appEl.style.setProperty('--biz-border', p.border);
+  }
+  activeLine = p.accent;
+  colors = p.chart;
+
+  // Header, badge, & tip
   $('dType').textContent = u.type ? u.type + ' business' : 'Choose your business type';
+  $('dashBadge').textContent = p.badge;
   $('dashTitle').textContent = u.type ? `${u.type} dashboard` : 'Your dashboard';
-  $('dashTip').textContent = TIPS[u.type] || DEFAULT_TIP;
+  $('dashTip').textContent = p.tip;
+
+  // Tailored KPI labels
+  $('kSalesLbl').textContent = p.kpis.sales;
+  $('kSalesSub').textContent = p.kpis.salesSub;
+  $('kProfitLbl').textContent = p.kpis.profit;
+  $('kOrdersLbl').textContent = p.kpis.orders;
+  $('kOrdersSub').textContent = p.kpis.ordersSub;
+  $('kTopLbl').textContent = p.kpis.top;
+  $('kTopSub').textContent = p.kpis.topSub;
+
+  // Chart, ring & table headers
+  $('chartTitle').textContent = p.chartTitle;
+  $('ringTitle').textContent = p.ringTitle;
+  $('addSaleTitle').textContent = p.addSaleTitle;
+  $('fName').placeholder = p.productPlaceholder;
+  $('thProduct').textContent = p.thProduct;
+  $('thQty').textContent = p.thQty;
+
+  // Quick-fill chips for common items in this vertical
+  const qWrap = $('quickChips');
+  qWrap.innerHTML = p.quickItems.map(item =>
+    `<button type="button" class="qchip" data-qn="${esc(item.n)}" data-qp="${item.p}" data-qc="${item.c}">+ ${esc(item.n)} (${rs(item.p)})</button>`
+  ).join('');
+
+  // Tailored Cost Calculator header & placeholder
+  $('calcBadge').textContent = p.calcBadge;
+  $('calcTitle').textContent = p.calcTitle;
+  $('calcTip').textContent = p.calcTip;
+  $('cName').placeholder = p.calcPlaceholder;
+  $('loadPresetMats').textContent = u.type ? `Load ${u.type} presets` : 'Load sample materials';
+
+  // Tailored assistant quick prompts
+  const botChips = $('botChips');
+  if (botChips && p.botChips?.length){
+    botChips.innerHTML = p.botChips.map(q => `<button>${esc(q)}</button>`).join('');
+  }
+
+  // Tailored WhatsApp booking / order hub
+  if (typeof updateWaCard === 'function') updateWaCard();
 }
+
+$('quickChips').addEventListener('click', e => {
+  const b = e.target.closest('.qchip');
+  if (!b) return;
+  $('fName').value = b.dataset.qn;
+  $('fPrice').value = b.dataset.qp;
+  $('fCost').value = b.dataset.qc;
+  $('fQty').value = 1;
+  $('fQty').focus();
+});
+
+$('loadPresetMats').addEventListener('click', () => {
+  const u = currentUser();
+  const p = getBizProfile(u?.type);
+  if (!p.presetMats?.length) return;
+  $('matRows').innerHTML = '';
+  p.presetMats.forEach(m => addMatRow(m));
+  calcDIY();
+  saveCalc(true);
+  toast(`Loaded ${u?.type || 'sample'} material presets`);
+});
 
 function showTrialWelcome(u){
   const dt = u?.trialEndsAt ? new Date(u.trialEndsAt) : new Date(Date.now() + 14 * 86400000);
@@ -474,7 +1173,12 @@ function leaveApp(){
 }
 
 // ---------- BUSINESS TYPE PICKER ----------
-const PRESETS = ['Clothing','Jewellery','Stationery','Food','DIY / Handmade'];
+const PRESETS = [
+  'Clothing','Jewellery','Stationery','Food','DIY / Handmade',
+  'Retail Store','Grocery','Restaurant / Cafe','Bakery',
+  'Salon & Spa','Clinic / Dispensary','Hotel / Homestay',
+  'Fish & Meat','Tuition / Coaching'
+];
 let pickedType = '';
 function prepType(){
   const u = currentUser(), t = u && u.type;
@@ -1019,6 +1723,676 @@ let recoveryTokens = null;
     }
   });
 })();
+
+// ---------- WHATSAPP INTEGRATION (wa.me deep links, zero API cost) ----------
+const WA_PHONE_KEY = 'bf_wa_number';
+
+const WA_VERTICAL_TEMPLATES = {
+  'Hotel / Homestay': {
+    badge: 'WhatsApp Bookings',
+    title: 'Take Room Bookings on WhatsApp',
+    sub: 'Share your booking link on Google Maps, Instagram or flyers so guests can request rooms directly.',
+    linkTitle: 'Guest Room Booking Link',
+    msg: (biz) => `Hi! I would like to book a room at ${biz}.\nCheck-in date: ___\nNights: ___\nGuests: ___\nRoom type: ___`,
+  },
+  'Salon & Spa': {
+    badge: 'WhatsApp Appointments',
+    title: 'Take Appointments on WhatsApp',
+    sub: 'Let clients book haircuts, facials or spa slots directly via your pre-filled WhatsApp link.',
+    linkTitle: 'Client Appointment Link',
+    msg: (biz) => `Hi! I would like to book an appointment at ${biz}.\nService: ___\nPreferred date & time: ___`,
+  },
+  'Clinic / Dispensary': {
+    badge: 'WhatsApp Tokens',
+    title: 'Book Patient Tokens on WhatsApp',
+    sub: 'Let patients request consultation slots or medicine refills quickly over WhatsApp.',
+    linkTitle: 'Patient Token Booking Link',
+    msg: (biz) => `Hi! I would like to request a token/appointment at ${biz}.\nPatient name: ___\nPreferred slot: ___`,
+  },
+  'Restaurant / Cafe': {
+    badge: 'WhatsApp Orders',
+    title: 'Take Food Orders on WhatsApp',
+    sub: 'Share your WhatsApp link on menus or QR stickers for commission-free takeaway & pickup orders.',
+    linkTitle: 'Menu Order Link',
+    msg: (biz) => `Hi! I would like to place an order with ${biz}.\nItems: ___\nPickup / Delivery: ___\nAddress / Time: ___`,
+  },
+  'Bakery': {
+    badge: 'WhatsApp Cake Orders',
+    title: 'Take Custom Cake Orders on WhatsApp',
+    sub: 'Capture flavour, weight and delivery date in one clean WhatsApp message from customers.',
+    linkTitle: 'Custom Order Link',
+    msg: (biz) => `Hi! I would like to order a cake/bake from ${biz}.\nItem & flavour: ___\nWeight/Qty: ___\nDate needed: ___\nMessage on cake: ___`,
+  },
+  'Tuition / Coaching': {
+    badge: 'WhatsApp Admissions',
+    title: 'Take Batch Inquiries on WhatsApp',
+    sub: 'Share this link with parents and students to receive enrollment inquiries straight on WhatsApp.',
+    linkTitle: 'Student Inquiry Link',
+    msg: (biz) => `Hi! I would like to inquire about joining ${biz}.\nStudent name: ___\nClass / Batch: ___\nSubject: ___`,
+  },
+  'Fish & Meat': {
+    badge: 'WhatsApp Fresh Orders',
+    title: 'Take Daily Fresh Orders on WhatsApp',
+    sub: 'Let regular customers pre-order exact cuts and delivery times every morning.',
+    linkTitle: 'Daily Order Link',
+    msg: (biz) => `Hi! I would like to order fresh stock from ${biz}.\nItem & weight: ___\nCut preference: ___\nDelivery time: ___`,
+  },
+  'Grocery': {
+    badge: 'WhatsApp Grocery Lists',
+    title: 'Take Home Delivery Lists on WhatsApp',
+    sub: 'Let neighbourhood customers send you their monthly or daily grocery list in one tap.',
+    linkTitle: 'Grocery List Order Link',
+    msg: (biz) => `Hi! Here is my grocery list for ${biz}:\n1. ___\n2. ___\n3. ___\nDelivery address: ___`,
+  },
+  'Clothing': {
+    badge: 'WhatsApp Orders',
+    title: 'Take Apparel Orders on WhatsApp',
+    sub: 'Add this link to your Instagram bio so buyers can message you with style, size and color.',
+    linkTitle: 'Customer Order Link',
+    msg: (biz) => `Hi! I'd like to order from ${biz}.\nStyle / Item: ___\nSize & color: ___\nQty: ___`,
+  },
+  'Jewellery': {
+    badge: 'WhatsApp Inquiries',
+    title: 'Take Jewellery Orders on WhatsApp',
+    sub: 'Let customers inquire about custom designs, sets and gift boxes straight on WhatsApp.',
+    linkTitle: 'Design Inquiry Link',
+    msg: (biz) => `Hi! I'm interested in a piece from ${biz}.\nDesign / Item: ___\nQuantity / Gift box: ___`,
+  },
+  'Stationery': {
+    badge: 'WhatsApp Orders',
+    title: 'Take Print & Stationery Orders',
+    sub: 'Collect bulk print requests, planner orders and custom notebook specs via WhatsApp.',
+    linkTitle: 'Print / Order Link',
+    msg: (biz) => `Hi! I'd like to order from ${biz}.\nItem / Print type: ___\nQty: ___\nNeeded by: ___`,
+  },
+  'Food': {
+    badge: 'WhatsApp Orders',
+    title: 'Take Food Orders on WhatsApp',
+    sub: 'Receive direct customer orders without paying app commissions.',
+    linkTitle: 'Customer Order Link',
+    msg: (biz) => `Hi! I'd like to order from ${biz}.\nDish / Box: ___\nQty: ___\nDelivery time: ___`,
+  },
+  'DIY / Handmade': {
+    badge: 'WhatsApp Custom Orders',
+    title: 'Take Custom Handmade Orders',
+    sub: 'Put this link in your social bio so buyers can request custom colors, wraps and bulk gifts.',
+    linkTitle: 'Custom Order Link',
+    msg: (biz) => `Hi! I'd like to order a handmade item from ${biz}.\nProduct: ___\nCustom color / note: ___\nQty: ___`,
+  },
+  'Retail Store': {
+    badge: 'WhatsApp Orders',
+    title: 'Take Store Orders on WhatsApp',
+    sub: 'Let customers check stock availability or reserve items before visiting your shop.',
+    linkTitle: 'Stock & Order Link',
+    msg: (biz) => `Hi! I'd like to check availability / order from ${biz}.\nItem: ___\nQty: ___`,
+  },
+};
+
+const DEFAULT_WA_TEMPLATE = {
+  badge: 'WhatsApp',
+  title: 'Take Orders & Share Receipts',
+  sub: 'Share your pre-filled WhatsApp order link with customers or send business reports — 100% free, no API setup needed.',
+  linkTitle: 'Customer WhatsApp Order Link',
+  msg: (biz) => `Hi! I would like to place an order / inquire with ${biz}.\nItem / Service: ___\nQty / Details: ___`,
+};
+
+function getWaTemplate(){
+  const t = currentUser()?.type || '';
+  return WA_VERTICAL_TEMPLATES[t] || DEFAULT_WA_TEMPLATE;
+}
+
+function getCustomerWaUrl(){
+  const biz = currentUser()?.username || 'BizFlow';
+  const msg = getWaTemplate().msg(biz);
+  const phone = getWaPhone();
+  const base = phone ? `https://wa.me/${phone}` : 'https://wa.me/';
+  return `${base}?text=${encodeURIComponent(msg)}`;
+}
+
+function updateWaCard(){
+  if (!$('waTitle')) return;
+  const tpl = getWaTemplate();
+  const biz = currentUser()?.username || 'your business';
+  $('waBadge').textContent = tpl.badge;
+  $('waTitle').textContent = tpl.title;
+  $('waSub').textContent = tpl.sub;
+  $('waLinkTitle').textContent = tpl.linkTitle;
+  const preview = tpl.msg(biz).replace(/\n/g, ' · ');
+  $('waLinkPreview').textContent = getWaPhone()
+    ? `Pre-filled message: "${preview}"`
+    : `Add your WhatsApp number above to bind this link · "${preview}"`;
+}
+
+if ($('waPhone')){
+  try { $('waPhone').value = localStorage.getItem(WA_PHONE_KEY) || ''; } catch {}
+  $('waPhone').addEventListener('input', () => {
+    try {
+      const cleaned = $('waPhone').value.replace(/\D/g, '').slice(0, 15);
+      localStorage.setItem(WA_PHONE_KEY, cleaned);
+    } catch {}
+    updateWaCard();
+  });
+}
+
+if ($('waCopyLink')){
+  $('waCopyLink').addEventListener('click', async () => {
+    if (!getWaPhone()) return toast('Enter your WhatsApp number first (e.g. 919876543210)');
+    try {
+      await navigator.clipboard.writeText(getCustomerWaUrl());
+      toast('Customer WhatsApp link copied!');
+    } catch {
+      toast('Could not copy link automatically');
+    }
+  });
+}
+
+if ($('waTestLink')){
+  $('waTestLink').addEventListener('click', () => {
+    window.open(getCustomerWaUrl(), '_blank', 'noopener,noreferrer');
+  });
+}
+
+function getWaPhone(){
+  const input = $('waPhone');
+  const raw = (input ? input.value : '').replace(/\D/g, '');
+  return raw.length >= 10 && raw.length <= 15 ? raw : '';
+}
+
+function openWhatsApp(text){
+  const phone = getWaPhone();
+  const base = phone ? `https://wa.me/${phone}` : 'https://wa.me/';
+  const url = `${base}?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function buildSaleReceipt(s){
+  const biz = currentUser()?.username || 'BizFlow';
+  const total = s.price * s.qty;
+  const dt = s.soldAt ? new Date(s.soldAt) : new Date();
+  const dateStr = Number.isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return [
+    `*${biz} — Order Receipt*`,
+    dateStr ? `Date: ${dateStr}` : '',
+    `------------------`,
+    `Item: ${s.name}`,
+    `Qty: ${s.qty} × ${rs(s.price)}`,
+    `*Total: ${rs(total)}*`,
+    `------------------`,
+    `Thank you for your business!`,
+  ].filter(Boolean).join('\n');
+}
+
+function buildBusinessSummary(){
+  const t = totals();
+  const top = topList()[0];
+  const biz = currentUser()?.username || 'BizFlow';
+  const type = currentUser()?.type ? ` (${currentUser().type})` : '';
+  const margin = t.rev ? Math.round((t.profit / t.rev) * 100) : 0;
+  return [
+    `*${biz}${type} — BizFlow Summary*`,
+    `Date: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`,
+    `------------------`,
+    `Total Sales: ${rs(t.rev)}`,
+    `Total Profit: ${rs(t.profit)} (${margin}% margin)`,
+    `Total Orders: ${t.orders}`,
+    top ? `Top Product: ${top[0]} (${rs(top[1])})` : '',
+    `------------------`,
+    `Tracked with BizFlow`,
+  ].filter(Boolean).join('\n');
+}
+
+if ($('waShareSummary')){
+  $('waShareSummary').addEventListener('click', () => {
+    if (!sales.length) return toast('Add at least one sale before sharing a summary');
+    openWhatsApp(buildBusinessSummary());
+  });
+}
+
+if ($('waCopySummary')){
+  $('waCopySummary').addEventListener('click', async () => {
+    if (!sales.length) return toast('Add at least one sale first');
+    try {
+      await navigator.clipboard.writeText(buildBusinessSummary());
+      toast('Summary copied for WhatsApp!');
+    } catch {
+      toast('Could not copy automatically');
+    }
+  });
+}
+
+// ---------- WHATSAPP STUDIO (TABBED HUB + UPI + LIVE PHONE PREVIEW) ----------
+const WA_STUDIO_KEY = 'bf_wa_studio';
+let activeStudioTpl = 'order';
+
+function getWaStudio(){
+  try { return JSON.parse(localStorage.getItem(WA_STUDIO_KEY)) || {}; } catch { return {}; }
+}
+function saveWaStudio(patch){
+  const next = { ...getWaStudio(), ...patch };
+  try { localStorage.setItem(WA_STUDIO_KEY, JSON.stringify(next)); } catch {}
+  return next;
+}
+
+function getUpiLink(amount){
+  const st = getWaStudio();
+  const pa = (st.upi || '').trim();
+  if (!pa) return '';
+  const pn = (st.upiName || currentUser()?.username || 'BizFlow').trim();
+  const params = new URLSearchParams({ pa, pn, cu: 'INR' });
+  if (amount && Number(amount) > 0) params.set('am', String(amount));
+  return `upi://pay?${params.toString()}`;
+}
+
+function defaultStudioTemplates(){
+  const biz = currentUser()?.username || 'our store';
+  const st = getWaStudio();
+  const upiLine = st.upi ? `\nUPI ID: ${st.upi} (${st.upiName || biz})` : '\nUPI ID: [Add in Tab 1]';
+  const greeting = st.greeting ? `${st.greeting}\n\n` : '';
+  return {
+    order: greeting + getWaTemplate().msg(biz),
+    payment: `Hi! Thank you for your order with ${biz}.\nPlease complete your payment via UPI (0% fee):${upiLine}\nAmount: ₹___\n\nSend a screenshot once paid. Thank you!`,
+    confirm: `Hi! Your order / booking with ${biz} is *confirmed*.\nDetails: ___\nDate / Time: ___\n${st.area ? `Location / Delivery: ${st.area}\n` : ''}Reply here anytime if you need help!`,
+    offer: `Hi! Special update from ${biz}:\n___\n\nReply to this message to book or order directly on WhatsApp!`,
+  };
+}
+
+function updatePhonePreview(){
+  const prev = $('wsPhonePreview');
+  if (!prev) return;
+  const biz = currentUser()?.username || 'BizFlow Store';
+  $('wsPhoneName').textContent = biz;
+  $('wsPhoneAv').textContent = (biz[0] || 'B').toUpperCase();
+  prev.textContent = $('wsTplText').value || 'Type a message to preview how it appears on WhatsApp.';
+  $('wsPhoneTime').textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + ' ✓✓';
+}
+
+function loadStudioTemplate(tplKey){
+  activeStudioTpl = tplKey;
+  document.querySelectorAll('#waTplPills .wa-tpl-pill').forEach(b => b.classList.toggle('on', b.dataset.tpl === tplKey));
+  const st = getWaStudio();
+  const savedMap = st.templates || {};
+  const defaults = defaultStudioTemplates();
+  $('wsTplText').value = savedMap[tplKey] || defaults[tplKey] || '';
+  updatePhonePreview();
+}
+
+function buildInfoCard(){
+  const biz = currentUser()?.username || 'BizFlow Store';
+  const type = currentUser()?.type ? ` (${currentUser().type})` : '';
+  const st = getWaStudio();
+  return [
+    `*${biz}${type}*`,
+    st.hours ? `Hours: ${st.hours}` : '',
+    st.area ? `Area / Location: ${st.area}` : '',
+    st.upi ? `UPI Payment: ${st.upi}` : '',
+    st.rules ? `\n${st.rules}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+let waPollTimer = null;
+let activeWaTab = 'inbox';
+let activeWaPhone = '';
+
+function stopWaPolling(){
+  if (waPollTimer){
+    clearInterval(waPollTimer);
+    waPollTimer = null;
+  }
+}
+
+function startWaPolling(){
+  stopWaPolling();
+  waPollTimer = setInterval(() => {
+    const viewOn = $('v-whatsapp')?.classList.contains('on');
+    if (!viewOn || activeWaTab !== 'inbox' || document.hidden){
+      if (!viewOn) stopWaPolling();
+      return;
+    }
+    loadWaInbox(activeWaPhone, true);
+  }, 5000);
+}
+
+function setWaStatusBadges(cfg){
+  const isConn = Boolean(cfg?.isConnected);
+  const txt = isConn
+    ? `Connected${cfg.displayPhone ? ' · ' + cfg.displayPhone : ''}`
+    : cfg?.hasToken
+    ? 'Saved (Not Verified)'
+    : 'Not Connected';
+  [$('waConnStatus'), $('waSetupBadge')].forEach(el => {
+    if (!el) return;
+    el.textContent = txt;
+    el.classList.toggle('on', isConn);
+  });
+  if ($('wsWebhookUrl') && cfg?.webhookUrl){
+    $('wsWebhookUrl').value = cfg.webhookUrl;
+  }
+}
+
+async function loadWaServerConfig(){
+  try {
+    const { config } = await api('/api/whatsapp/config');
+    setWaStatusBadges(config);
+    if ($('wsPhoneId')) $('wsPhoneId').value = config.phoneNumberId || '';
+    if ($('wsWabaId')) $('wsWabaId').value = config.wabaId || '';
+    if ($('wsAccessToken')) $('wsAccessToken').value = '';
+    if (config.upiId && $('wsUpi')) $('wsUpi').value = config.upiId;
+    if (config.upiName && $('wsUpiName')) $('wsUpiName').value = config.upiName;
+    if (config.greeting && $('wsGreeting')) $('wsGreeting').value = config.greeting;
+    saveWaStudio({
+      upi: config.upiId || getWaStudio().upi || '',
+      upiName: config.upiName || getWaStudio().upiName || '',
+      greeting: config.greeting || getWaStudio().greeting || '',
+    });
+  } catch (err) {
+    if ($('wsConnHint')) $('wsConnHint').textContent = err.message || '';
+  }
+}
+
+async function loadWaInbox(selectedPhone = '', silent = false){
+  const convList = $('waConvList');
+  const thread = $('waThread');
+  const head = $('waThreadHead');
+  if (!convList || !thread) return;
+
+  try {
+    const qs = selectedPhone ? `?phone=${encodeURIComponent(selectedPhone)}` : '';
+    const data = await api('/api/whatsapp/messages' + qs);
+    const convs = data.conversations || [];
+    activeWaPhone = data.activePhone || '';
+
+    if (!convs.length){
+      convList.innerHTML = '<div class="wa-empty">No incoming WhatsApp messages yet.</div>';
+      head.textContent = 'Live Inbox';
+      thread.innerHTML = '<div class="wa-empty">Send a WhatsApp message to your connected number and it will appear here within 5 seconds.</div>';
+      return;
+    }
+
+    convList.innerHTML = convs.map(c => {
+      const dt = c.lastAt ? new Date(c.lastAt) : null;
+      const time = dt && !Number.isNaN(dt.getTime())
+        ? dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+        : '';
+      return `
+        <button type="button" class="wa-conv-item ${c.customerPhone === activeWaPhone ? 'on' : ''}" data-conv-phone="${esc(c.customerPhone)}">
+          <div class="wa-conv-top">
+            <b>${esc(c.customerName || c.customerPhone)}</b>
+            <small>${esc(time)}</small>
+          </div>
+          <span class="wa-conv-preview">${esc(c.lastMessage)}</span>
+        </button>`;
+    }).join('');
+
+    const activeConv = convs.find(c => c.customerPhone === activeWaPhone);
+    head.textContent = activeConv
+      ? `${activeConv.customerName || activeConv.customerPhone} (+${activeConv.customerPhone})`
+      : 'Select a conversation';
+
+    const msgs = data.messages || [];
+    thread.innerHTML = msgs.length
+      ? msgs.map(m => {
+          const dt = m.receivedAt ? new Date(m.receivedAt) : null;
+          const time = dt && !Number.isNaN(dt.getTime())
+            ? dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            : '';
+          return `<div class="wa-msg ${m.direction === 'out' ? 'out' : 'in'}">${esc(m.body)}<small>${esc(time)}</small></div>`;
+        }).join('')
+      : '<div class="wa-empty">No messages in this chat yet.</div>';
+
+    if (!silent) thread.scrollTop = thread.scrollHeight;
+  } catch (err) {
+    if (!silent) toast(err.message);
+  }
+}
+
+function prepWhatsAppStudio(){
+  if (!$('v-whatsapp')) return;
+  const st = getWaStudio();
+  $('wsPhone').value = st.phone || localStorage.getItem(WA_PHONE_KEY) || '';
+  $('wsUpi').value = st.upi || '';
+  $('wsUpiName').value = st.upiName || currentUser()?.username || '';
+  $('wsGreeting').value = st.greeting || '';
+  $('wsHours').value = st.hours || '';
+  $('wsArea').value = st.area || '';
+  $('wsRules').value = st.rules || '';
+  loadStudioTemplate(activeStudioTpl);
+  loadWaServerConfig();
+  if (activeWaTab === 'inbox'){
+    loadWaInbox(activeWaPhone);
+    startWaPolling();
+  }
+}
+
+if ($('waTabs')){
+  $('waTabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-watab]');
+    if (!b) return;
+    const t = b.dataset.watab;
+    activeWaTab = t;
+    document.querySelectorAll('#waTabs .wa-tab').forEach(x => x.classList.toggle('on', x === b));
+    $('waPaneInbox').hidden = t !== 'inbox';
+    $('waPaneSetup').hidden = t !== 'setup';
+    $('waPaneStudio').hidden = t !== 'studio';
+    $('waPaneRules').hidden = t !== 'rules';
+    if (t === 'inbox'){
+      loadWaInbox(activeWaPhone);
+      startWaPolling();
+    } else {
+      stopWaPolling();
+    }
+    if (t === 'studio') updatePhonePreview();
+  });
+}
+
+if ($('waInboxRefresh')){
+  $('waInboxRefresh').addEventListener('click', () => loadWaInbox(activeWaPhone));
+}
+
+if ($('waConvList')){
+  $('waConvList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-conv-phone]');
+    if (!btn) return;
+    loadWaInbox(btn.dataset.convPhone);
+  });
+}
+
+if ($('wsCopyWebhook')){
+  $('wsCopyWebhook').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('wsWebhookUrl').value);
+      toast('Webhook URL copied!');
+    } catch {
+      toast('Could not copy automatically');
+    }
+  });
+}
+
+if ($('wsSaveConfig')){
+  $('wsSaveConfig').addEventListener('click', async () => {
+    const phone = $('wsPhone').value.replace(/\D/g, '').slice(0, 15);
+    const upiId = $('wsUpi').value.trim();
+    const upiName = $('wsUpiName').value.trim();
+    const greeting = $('wsGreeting').value.trim();
+    const phoneNumberId = $('wsPhoneId').value.trim();
+    const wabaId = $('wsWabaId').value.trim();
+    const accessToken = $('wsAccessToken').value.trim();
+
+    saveWaStudio({ phone, upi: upiId, upiName, greeting });
+    try { localStorage.setItem(WA_PHONE_KEY, phone); } catch {}
+    if ($('waPhone')) $('waPhone').value = phone;
+    updateWaCard();
+
+    if (!phoneNumberId){
+      toast('Saved local UPI & wa.me settings. Add Phone Number ID to link Meta Cloud API.');
+      return;
+    }
+
+    const btn = $('wsSaveConfig');
+    btn.disabled = true;
+    if ($('wsConnHint')) $('wsConnHint').textContent = '';
+    try {
+      const { config } = await api('/api/whatsapp/config', {
+        method: 'PUT',
+        body: { phoneNumberId, wabaId, accessToken, upiId, upiName, greeting },
+      });
+      $('wsAccessToken').value = '';
+      setWaStatusBadges(config);
+      if ($('wsConnHint')) $('wsConnHint').textContent = 'Credentials encrypted and saved. Click "Verify Connection" to test.';
+      toast('Meta WhatsApp credentials saved!');
+    } catch (err) {
+      if ($('wsConnHint')) $('wsConnHint').textContent = err.message;
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+if ($('wsTestConn')){
+  $('wsTestConn').addEventListener('click', async () => {
+    const btn = $('wsTestConn');
+    btn.disabled = true;
+    try {
+      const data = await api('/api/whatsapp/test', { method: 'POST' });
+      setWaStatusBadges(data.config);
+      if ($('wsConnHint')) {
+        $('wsConnHint').textContent = `Verified! ${data.verifiedName || ''} (${data.config.displayPhone || ''})`;
+      }
+      toast('WhatsApp Cloud API connected!');
+    } catch (err) {
+      if ($('wsConnHint')) $('wsConnHint').textContent = err.message;
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+if ($('wsDisconnect')){
+  $('wsDisconnect').addEventListener('click', async () => {
+    if (!window.confirm('Disconnect your Meta WhatsApp Cloud API credentials?')) return;
+    try {
+      const data = await api('/api/whatsapp/config', { method: 'DELETE' });
+      setWaStatusBadges(data.config);
+      $('wsPhoneId').value = '';
+      $('wsWabaId').value = '';
+      $('wsAccessToken').value = '';
+      if ($('wsConnHint')) $('wsConnHint').textContent = 'WhatsApp disconnected.';
+      toast('WhatsApp disconnected');
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+if ($('wsCopyOrderLink')){
+  $('wsCopyOrderLink').addEventListener('click', async () => {
+    const phone = $('wsPhone').value.replace(/\D/g, '').slice(0, 15);
+    if (phone) {
+      saveWaStudio({ phone });
+      try { localStorage.setItem(WA_PHONE_KEY, phone); } catch {}
+      if ($('waPhone')) $('waPhone').value = phone;
+    }
+    if (!getWaPhone()) return toast('Enter your WhatsApp number first');
+    try {
+      await navigator.clipboard.writeText(getCustomerWaUrl());
+      toast('Customer order link copied!');
+    } catch {
+      toast('Could not copy automatically');
+    }
+  });
+}
+
+if ($('wsTestUpi')){
+  $('wsTestUpi').addEventListener('click', async () => {
+    saveWaStudio({ upi: $('wsUpi').value.trim(), upiName: $('wsUpiName').value.trim() });
+    const link = getUpiLink();
+    if (!link) return toast('Enter your UPI ID first (e.g. yourstore@okhdfcbank)');
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Direct UPI payment link copied!');
+    } catch {
+      toast('Could not copy automatically');
+    }
+  });
+}
+
+if ($('waTplPills')){
+  $('waTplPills').addEventListener('click', e => {
+    const b = e.target.closest('[data-tpl]');
+    if (!b) return;
+    loadStudioTemplate(b.dataset.tpl);
+  });
+}
+
+if ($('wsTplText')){
+  $('wsTplText').addEventListener('input', () => {
+    const st = getWaStudio();
+    const templates = { ...(st.templates || {}), [activeStudioTpl]: $('wsTplText').value };
+    saveWaStudio({ templates });
+    updatePhonePreview();
+  });
+}
+
+if ($('wsSendTpl')){
+  $('wsSendTpl').addEventListener('click', () => {
+    const text = $('wsTplText').value.trim();
+    if (!text) return toast('Write a message first');
+    openWhatsApp(text);
+  });
+}
+
+if ($('wsCopyTpl')){
+  $('wsCopyTpl').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('wsTplText').value);
+      toast('Template copied!');
+    } catch {
+      toast('Could not copy automatically');
+    }
+  });
+}
+
+if ($('wsResetTpl')){
+  $('wsResetTpl').addEventListener('click', () => {
+    const st = getWaStudio();
+    const templates = { ...(st.templates || {}) };
+    delete templates[activeStudioTpl];
+    saveWaStudio({ templates });
+    loadStudioTemplate(activeStudioTpl);
+    toast('Reset to default template');
+  });
+}
+
+if ($('wsSaveRules')){
+  $('wsSaveRules').addEventListener('click', () => {
+    saveWaStudio({
+      hours: $('wsHours').value.trim(),
+      area: $('wsArea').value.trim(),
+      rules: $('wsRules').value.trim(),
+    });
+    toast('Store rules saved!');
+  });
+}
+
+if ($('wsCopyRules')){
+  $('wsCopyRules').addEventListener('click', async () => {
+    saveWaStudio({ hours: $('wsHours').value.trim(), area: $('wsArea').value.trim(), rules: $('wsRules').value.trim() });
+    try {
+      await navigator.clipboard.writeText(buildInfoCard());
+      toast('Business info card copied!');
+    } catch {
+      toast('Could not copy automatically');
+    }
+  });
+}
+
+if ($('wsSendRules')){
+  $('wsSendRules').addEventListener('click', () => {
+    saveWaStudio({ hours: $('wsHours').value.trim(), area: $('wsArea').value.trim(), rules: $('wsRules').value.trim() });
+    openWhatsApp(buildInfoCard());
+  });
+}
 
 // ---------- PWA INSTALL ----------
 let deferredInstallPrompt = null;

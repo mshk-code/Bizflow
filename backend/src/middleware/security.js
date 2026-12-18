@@ -107,7 +107,11 @@ export function securityHeaders(req, res, next) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 
-  if (req.path.startsWith('/api/auth') || req.path.startsWith('/api/admin')) {
+  if (
+    req.path.startsWith('/api/auth') ||
+    req.path.startsWith('/api/admin') ||
+    req.path.startsWith('/api/whatsapp')
+  ) {
     res.setHeader('Cache-Control', 'no-store');
   }
 
