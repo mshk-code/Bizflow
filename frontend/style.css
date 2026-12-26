@@ -742,3 +742,29 @@ section[id]{scroll-margin-top:72px}
 .bm-sz{border:1px solid var(--biz-border);background:var(--biz-soft);color:var(--biz-accent);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:700;cursor:pointer;transition:.15s}
 .bm-sz:hover:not(:disabled){background:var(--biz-accent);color:#fff}
 .bm-sz.out{background:#f1f5f9;border-color:var(--line);color:#94a3b8;cursor:not-allowed}
+
+
+/* ---------- MULTI-CATEGORY DASHBOARD WORKSPACE & SCAN BILL ACTIONS ---------- */
+.dash-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.dash-top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dash-switch-lbl{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.4px}
+#catSwitcher{width:auto;min-width:190px;padding:8px 12px;border-radius:999px;border:1px solid var(--biz-border);background:var(--biz-soft);color:var(--navy);font-weight:600;font-size:13.5px;cursor:pointer}
+.dash-ws-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px}
+.dash-ws-tab{cursor:pointer;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:13.5px;font-weight:600;transition:.18s}
+.dash-ws-tab:hover{border-color:var(--biz-accent);color:var(--biz-accent)}
+.dash-ws-tab.on{background:var(--biz-accent);border-color:var(--biz-accent);color:#fff;box-shadow:0 6px 16px rgba(10,42,94,.16)}
+.dash-panel{display:grid;gap:18px}
+.dash-panel[hidden]{display:none!important}
+.drawer-sub{display:flex;flex-direction:column;gap:4px;padding-left:14px;margin:-2px 0 4px;border-left:2px solid rgba(255,255,255,.18)}
+.drawer-sub button{padding:9px 12px;font-size:13.5px;border-radius:10px}
+.cat-quick-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.cat-qb-stats{display:flex;gap:18px;flex-wrap:wrap}
+.cat-qb-stats div{display:flex;flex-direction:column;gap:2px}
+.cat-qb-stats small{font-size:11.5px;color:var(--muted);font-weight:600}
+.cat-qb-stats b{font-size:17px;color:var(--navy)}
+.cat-qb-btns{display:flex;gap:8px;flex-wrap:wrap}
+.bill-up-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:560px){
+ .dash-top-actions{width:100%}
+ #catSwitcher{width:100%}
+}

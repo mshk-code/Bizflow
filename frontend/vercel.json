@@ -1,4 +1,12 @@
 {
+  "rewrites": [
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/dashboard/:path*", "destination": "/index.html" },
+    { "source": "/calculator", "destination": "/index.html" },
+    { "source": "/scan-bill", "destination": "/index.html" },
+    { "source": "/whatsapp-hub", "destination": "/index.html" },
+    { "source": "/categories", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(logo\\.png|manifest\\.json)",

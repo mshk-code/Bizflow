@@ -805,7 +805,7 @@ function renderInsights(){
   ).join('');
 }
 
-function renderAll(){ renderKPIs(); renderChart(); renderRing(); renderTable(); renderInsights(); }
+function renderAll(){ renderKPIs(); renderChart(); renderRing(); renderTable(); renderInsights(); if (typeof renderCatQuickBanner === 'function') renderCatQuickBanner(); }
 
 // ---------- OPTIMISTIC SALES ADD / DELETE ----------
 $('saleForm').addEventListener('submit', async e => {
@@ -931,11 +931,12 @@ $('authClose').onclick = closeAuth;
 $('registerForm').addEventListener('submit', async e => {
   e.preventDefault();
   const username = $('rUser').value.trim(),
-        businessName = $('rBiz').value.trim(),
+        rawBiz = ($('rBiz')?.value || '').trim(),
+        businessName = (rawBiz || username).slice(0, 80),
         email = $('rEmail').value.trim().toLowerCase(),
         pass = $('rPass').value, pass2 = $('rPass2').value, err = m => $('rErr').textContent = m;
   if (username.length < 3) return err('Username must be at least 3 characters.');
-  if (businessName.length < 2) return err('Business name must be at least 2 characters.');
+  if (rawBiz && rawBiz.length < 2) return err('Business name must be at least 2 characters.');
   if (!/^\S+@\S+\.\S+$/.test(email)) return err('Enter a valid email address.');
   if (pass.length < 6) return err('Password must be at least 6 characters.');
   if (pass !== pass2) return err('Passwords do not match.');
@@ -984,6 +985,129 @@ $('loginForm').addEventListener('submit', async e => {
   }
 });
 
+// ---------- CATEGORY ROUTES & PER-CATEGORY WORKSPACE ----------
+const CATEGORY_DASHBOARDS = {
+  'Hotel / Homestay': { slug: 'front-desk', tabs: { ops: 'Front Desk', billing: 'Folio & Billing', analytics: 'Occupancy & Profit' } },
+  'Clinic / Dispensary': { slug: 'clinic-desk', tabs: { ops: 'Token Queue', billing: 'Fee Billing', analytics: 'Clinic Analytics' } },
+  'Restaurant / Cafe': { slug: 'kitchen-pos', tabs: { ops: 'Live Kitchen / KOT', billing: 'Counter POS', analytics: 'Kitchen Analytics' } },
+  'Food': { slug: 'food-orders', tabs: { ops: 'Order Board', billing: 'Quick Billing', analytics: 'Food Analytics' } },
+  'Bakery': { slug: 'bakery-desk', tabs: { ops: 'Cake Pre-Orders', billing: 'Counter Sales', analytics: 'Bakery Analytics' } },
+  'Salon & Spa': { slug: 'salon-desk', tabs: { ops: 'Appointments', billing: 'Service Billing', analytics: 'Salon Analytics' } },
+  'Clothing': { slug: 'apparel-desk', tabs: { ops: 'Size Stock POS', billing: 'Style Sales', analytics: 'Boutique Analytics' } },
+  'Jewellery': { slug: 'jewellery-vault', tabs: { ops: 'Vault & Making', billing: 'Piece Billing', analytics: 'Vault Analytics' } },
+  'Fish & Meat': { slug: 'fresh-counter', tabs: { ops: 'Weight Counter', billing: 'Counter Sales', analytics: 'Margin Analytics' } },
+  'Grocery': { slug: 'grocery-khata', tabs: { ops: 'Khata & Udhar', billing: 'Quick POS', analytics: 'Store Analytics' } },
+  'Retail Store': { slug: 'retail-pos', tabs: { ops: 'Stock & POS', billing: 'Sales Ledger', analytics: 'Retail Analytics' } },
+  'DIY / Handmade': { slug: 'maker-studio', tabs: { ops: 'Commissions', billing: 'Order Sales', analytics: 'Maker Analytics' } },
+  'Stationery': { slug: 'print-desk', tabs: { ops: 'Print Jobs', billing: 'Stationery POS', analytics: 'Print Analytics' } },
+  'Tuition / Coaching': { slug: 'coaching-desk', tabs: { ops: 'Fee Tracker', billing: 'Collection Log', analytics: 'Center Analytics' } }
+};
+const DEFAULT_CATEGORY_DASHBOARD = { slug: 'business', tabs: { ops: 'Operations & Stock', billing: 'Sales Billing', analytics: 'Business Analytics' } };
+const VIEW_ROUTES = { calculator: '/calculator', bill: '/scan-bill', whatsapp: '/whatsapp-hub', type: '/categories' };
+
+let activeDashTab = 'ops';
+let pendingRouteTarget = null;
+
+function getDashboardMeta(type){
+  return CATEGORY_DASHBOARDS[type] || DEFAULT_CATEGORY_DASHBOARD;
+}
+function getTypeBySlug(slug){
+  const entry = Object.entries(CATEGORY_DASHBOARDS).find(([, v]) => v.slug === slug);
+  return entry ? entry[0] : null;
+}
+function getRouteTargetFromUrl(){
+  const p = location.pathname.replace(/\/+$/, '') || '/';
+  const tabQ = new URLSearchParams(location.search).get('tab');
+  const validTab = ['ops','billing','analytics'].includes(tabQ) ? tabQ : null;
+  if (p === '/dashboard') return { view: 'dashboard', type: null, dashTab: validTab || 'ops' };
+  const m = p.match(/^\/dashboard\/([^/]+)$/);
+  if (m) return { view: 'dashboard', type: getTypeBySlug(decodeURIComponent(m[1])), slug: decodeURIComponent(m[1]), dashTab: validTab || 'ops' };
+  const vEntry = Object.entries(VIEW_ROUTES).find(([, path]) => path === p);
+  if (vEntry) return { view: vEntry[0], type: null, dashTab: null };
+  return null;
+}
+function syncRouteUrl(view, opts = {}){
+  if (!currentUser() || !document.body.classList.contains('in-app')) return;
+  let target = '/';
+  if (view === 'dashboard'){
+    const meta = getDashboardMeta(currentUser()?.type);
+    const tab = opts.dashTab || activeDashTab || 'ops';
+    target = `/dashboard/${meta.slug}` + (tab !== 'ops' ? `?tab=${tab}` : '');
+  } else if (VIEW_ROUTES[view]){
+    target = VIEW_ROUTES[view];
+  }
+  const current = location.pathname + location.search;
+  if (current === target) return;
+  if (opts.replaceUrl) history.replaceState({ view, dashTab: activeDashTab }, '', target);
+  else if (opts.pushUrl !== false) history.pushState({ view, dashTab: activeDashTab }, '', target);
+}
+
+function renderCatQuickBanner(){
+  const el = $('catQuickBanner');
+  if (!el) return;
+  const u = currentUser();
+  const meta = getDashboardMeta(u?.type);
+  const t = totals();
+  el.innerHTML = `
+    <div class="cat-qb-stats">
+      <div><small>Total Revenue</small><b>${rs(t.rev)}</b></div>
+      <div><small>Real Profit</small><b>${rs(t.profit)}</b></div>
+      <div><small>Margin</small><b>${t.rev ? Math.round(t.profit / t.rev * 100) : 0}%</b></div>
+    </div>
+    <div class="cat-qb-btns">
+      <button type="button" class="btn-sm ghost-accent" data-switch-dtab="billing">${esc(meta.tabs.billing)} →</button>
+      <button type="button" class="btn-sm" data-switch-dtab="analytics">${esc(meta.tabs.analytics)}</button>
+      <button type="button" class="btn-sm" data-jump-view="bill">Scan Bill</button>
+      <button type="button" class="btn-sm" data-jump-view="calculator">Cost Calculator</button>
+    </div>`;
+}
+
+function setDashTab(tab, opts = {}){
+  const next = ['ops','billing','analytics'].includes(tab) ? tab : 'ops';
+  activeDashTab = next;
+  document.querySelectorAll('#dashWorkspaceTabs [data-dtab]').forEach(b => b.classList.toggle('on', b.dataset.dtab === next));
+  document.querySelectorAll('#drawerDashLinks [data-dtab]').forEach(b => b.classList.toggle('on', b.dataset.dtab === next));
+  document.querySelectorAll('.dash-panel[data-dpanel]').forEach(p => { p.hidden = p.dataset.dpanel !== next; });
+  const u = currentUser();
+  if (u){
+    const slug = getDashboardMeta(u.type).slug;
+    try { localStorage.setItem(`bf_dtab_${u.id}_${slug}`, next); } catch {}
+  }
+  if (next === 'ops'){
+    if (typeof renderBizModule === 'function') renderBizModule();
+    renderCatQuickBanner();
+  } else if (next === 'billing'){
+    renderTable();
+    if (typeof updateWaCard === 'function') updateWaCard();
+  } else if (next === 'analytics'){
+    renderKPIs(); renderChart(); renderRing(); renderInsights();
+  }
+  if (opts.syncUrl !== false && $('v-dashboard')?.classList.contains('on')){
+    syncRouteUrl('dashboard', { dashTab: next, replaceUrl: opts.replaceUrl, pushUrl: opts.pushUrl });
+  }
+}
+
+async function switchCategory(newType, opts = {}){
+  if (!newType) return;
+  const u = currentUser();
+  if (!u) return;
+  const prevType = u.type;
+  u.type = newType;
+  updateType();
+  showView('dashboard', { dashTab: opts.dashTab || 'ops', pushUrl: opts.pushUrl !== false, replaceUrl: opts.replaceUrl });
+  if (prevType !== newType){
+    try {
+      const data = await api('/api/profile', { method: 'PATCH', body: { businessType: newType } });
+      authUser = data.user;
+      syncCache();
+      updateType();
+      if (!opts.silent) toast(`Switched to ${newType} (/dashboard/${getDashboardMeta(newType).slug})`);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+}
+
 // ---------- MEMBER AREA: side menu + views ----------
 const drawer = $('drawer'), dBg = $('drawerBg');
 const openDrawer = () => { drawer.classList.add('open'); dBg.classList.add('open'); };
@@ -993,9 +1117,28 @@ dBg.onclick = closeDrawer;
 document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeAuth(); closeDrawer(); } });
 
 drawer.addEventListener('click', e => {
+  const dt = e.target.closest('[data-dtab]');
+  if (dt){ showView('dashboard', { dashTab: dt.dataset.dtab, pushUrl: true }); return; }
   const b = e.target.closest('[data-view]');
-  if (b) showView(b.dataset.view);
+  if (b) showView(b.dataset.view, { pushUrl: true });
 });
+document.addEventListener('click', e => {
+  const jv = e.target.closest('[data-jump-view]');
+  if (jv && document.body.classList.contains('in-app')){ showView(jv.dataset.jumpView, { pushUrl: true }); return; }
+  const sd = e.target.closest('[data-switch-dtab]');
+  if (sd && document.body.classList.contains('in-app')){ setDashTab(sd.dataset.switchDtab, { pushUrl: true }); }
+});
+if ($('dashWorkspaceTabs')){
+  $('dashWorkspaceTabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-dtab]');
+    if (b) setDashTab(b.dataset.dtab, { pushUrl: true });
+  });
+}
+if ($('catSwitcher')){
+  $('catSwitcher').addEventListener('change', e => {
+    if (e.target.value) switchCategory(e.target.value, { dashTab: 'ops', pushUrl: true });
+  });
+}
 $('drawerLogout').onclick = async () => {
   await api('/api/auth/logout', {method: 'POST'}).catch(() => {});
   saveTokens(null);
@@ -1006,20 +1149,47 @@ $('drawerLogout').onclick = async () => {
 };
 
 const RESTORABLE = ['dashboard','calculator','bill'];
-function showView(v){
+function showView(v, opts = {}){
   document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
   document.querySelectorAll('#drawer [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  if (v !== 'dashboard') document.querySelectorAll('#drawerDashLinks [data-dtab]').forEach(b => b.classList.remove('on'));
   closeDrawer();
   window.scrollTo(0, 0);
-  if (v === 'dashboard') renderAll();
+  if (v === 'dashboard'){
+    const u = currentUser();
+    const slug = getDashboardMeta(u?.type).slug;
+    let storedTab = 'ops';
+    if (u){
+      try { storedTab = localStorage.getItem(`bf_dtab_${u.id}_${slug}`) || 'ops'; } catch {}
+    }
+    const targetTab = opts.dashTab || storedTab;
+    setDashTab(targetTab, { syncUrl: false });
+    renderAll();
+  }
   if (v === 'type') prepType();
   if (v === 'whatsapp' && typeof prepWhatsAppStudio === 'function') prepWhatsAppStudio();
+  syncRouteUrl(v, { dashTab: opts.dashTab || activeDashTab, pushUrl: opts.pushUrl, replaceUrl: opts.replaceUrl });
   const u = currentUser();
   if (u && RESTORABLE.includes(v) && u.lastView !== v){
     u.lastView = v;
     api('/api/profile', {method: 'PATCH', body: {lastView: v}}).catch(() => {});
   }
 }
+
+window.addEventListener('popstate', () => {
+  if (!currentUser() || !document.body.classList.contains('in-app')) return;
+  const rt = getRouteTargetFromUrl();
+  if (!rt) return;
+  if (rt.view === 'dashboard'){
+    if (rt.type && rt.type !== currentUser().type){
+      switchCategory(rt.type, { dashTab: rt.dashTab || 'ops', pushUrl: false, replaceUrl: true, silent: true });
+    } else {
+      showView('dashboard', { dashTab: rt.dashTab || 'ops', pushUrl: false, replaceUrl: true });
+    }
+  } else {
+    showView(rt.view, { pushUrl: false, replaceUrl: true });
+  }
+});
 
 function updateType(){
   const u = currentUser();
@@ -1083,6 +1253,29 @@ function updateType(){
 
   // Business-specific interactive dashboard module
   if (typeof renderBizModule === 'function') renderBizModule();
+
+  // Populate category switcher, workspace tabs, and dynamic drawer links
+  const meta = getDashboardMeta(u.type);
+  const switcher = $('catSwitcher');
+  if (switcher){
+    const optsList = [...PRESETS];
+    if (u.type && !optsList.includes(u.type)) optsList.push(u.type);
+    switcher.innerHTML = optsList.map(t => `<option value="${esc(t)}">${esc(t)} (/dashboard/${esc(getDashboardMeta(t).slug)})</option>`).join('');
+    if (u.type) switcher.value = u.type;
+  }
+  const wsTabs = $('dashWorkspaceTabs');
+  if (wsTabs){
+    wsTabs.innerHTML = ['ops','billing','analytics'].map(k =>
+      `<button type="button" class="dash-ws-tab ${activeDashTab === k ? 'on' : ''}" data-dtab="${k}" role="tab">${esc(meta.tabs[k])}</button>`
+    ).join('');
+  }
+  const dLinks = $('drawerDashLinks');
+  if (dLinks){
+    dLinks.innerHTML = ['ops','billing','analytics'].map(k =>
+      `<button type="button" class="${activeDashTab === k ? 'on' : ''}" data-dtab="${k}">${esc(meta.tabs[k])}</button>`
+    ).join('');
+  }
+  if (typeof renderCatQuickBanner === 'function') renderCatQuickBanner();
 }
 
 $('quickChips').addEventListener('click', e => {
@@ -1159,9 +1352,26 @@ function applyBootstrap(data){
   $('dName').textContent = u.businessName || u.username;
   $('appHi').textContent = 'Hi, ' + u.username;
   $('dAvatar').textContent = (u.businessName || u.username)[0].toUpperCase();
+
+  const rt = getRouteTargetFromUrl() || pendingRouteTarget;
+  pendingRouteTarget = null;
+  if (rt && rt.view === 'dashboard' && rt.type && rt.type !== u.type){
+    updateType();
+    switchCategory(rt.type, { dashTab: rt.dashTab || 'ops', pushUrl: false, replaceUrl: true, silent: true });
+    return;
+  }
+
   updateType();
+  if (rt){
+    if (rt.view === 'dashboard'){
+      showView(u.type ? 'dashboard' : 'type', { dashTab: rt.dashTab || 'ops', pushUrl: false, replaceUrl: true });
+    } else {
+      showView(rt.view, { pushUrl: false, replaceUrl: true });
+    }
+    return;
+  }
   const saved = u.lastView;
-  showView(u.type ? (RESTORABLE.includes(saved) ? saved : 'dashboard') : 'type');
+  showView(u.type ? (RESTORABLE.includes(saved) ? saved : 'dashboard') : 'type', { pushUrl: false, replaceUrl: true });
 }
 
 async function enterApp(prefetched){
@@ -1184,6 +1394,9 @@ function leaveApp(){
   closeDrawer();
   botReset();
   renderAuth();
+  if (location.pathname !== '/' && location.pathname !== '/index.html'){
+    history.replaceState(null, '', '/');
+  }
   window.scrollTo(0, 0);
 }
 
@@ -1222,9 +1435,10 @@ $('typeSave').onclick = async () => {
   try {
     const data = await api('/api/profile', {method: 'PATCH', body: {businessType: t}});
     authUser = data.user;
+    syncCache();
     updateType();
-    showView('dashboard');
-    toast('Business type saved');
+    showView('dashboard', { dashTab: 'ops', pushUrl: true });
+    toast(`Opened ${t} dashboard`);
   } catch (err) {
     $('typeErr').textContent = err.message;
   } finally {
@@ -1271,7 +1485,7 @@ $('matRows').addEventListener('click', e => {
 });
 $('calculator').addEventListener('input', calcDIY);
 $('sendDash').onclick = () => {
-  showView('dashboard');
+  showView('dashboard', { dashTab: 'billing', pushUrl: true });
   $('fName').value = calcResult.name || 'My product';
   $('fPrice').value = calcResult.price;
   $('fCost').value = calcResult.cost.toFixed(2);
@@ -1418,9 +1632,9 @@ $('botClose').addEventListener('click', () => openBot(false));
 $('botForm').addEventListener('submit', e => { e.preventDefault(); ask(botInput.value); botInput.value = ''; });
 $('botChips').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') ask(e.target.textContent); });
 
-// ---------- BILL SCANNER ----------
+// ---------- BILL SCANNER (FIXED OCR + CSP + INDIAN RECEIPT PARSER) ----------
 let billKind = 'sales', billRows = [], billFile = null, billUrl = '';
-const SKIP_WORDS = /total|gst|cgst|sgst|igst|tax|invoice|bill\s*no|date|time|thank|cash|change|amount|balance|discount|phone|mobile|round|visit/i;
+const SKIP_WORDS = /\b(sub\s*total|grand\s*total|net\s*total|total\s*amount|total\s*qty|invoice\s*(?:no|#)?|bill\s*(?:no|#)|gstin?|cgst|sgst|igst|vat|cess|thank\s*you|visit\s*again|cash\s*received|cash\s*tendered|change\s*due|round\s*off|balance\s*due|discount|upi\s*ref|mob(?:ile)?\s*(?:no)?|phone\s*(?:no)?)\b|^\s*(?:total|date|time|tel|ph)\s*[:\-]/i;
 
 function knownCost(name){
   const n = name.trim().toLowerCase();
@@ -1430,18 +1644,31 @@ function knownCost(name){
 
 function parseBill(text){
   const rows = [];
-  text.replace(/(\d),(\d{3})/g, '$1$2').split(/\n+/).forEach(raw => {
+  const cleanText = String(text || '')
+    .replace(/(\d),(\d{3})/g, '$1$2')
+    .replace(/\/-/g, ' ')
+    .replace(/[₹]/g, ' ')
+    .replace(/\b(?:rs\.?|inr)\s*(?=\d)/gi, ' ');
+
+  cleanText.split(/\r?\n+/).forEach(raw => {
     let line = raw.trim().replace(/^\d+\s*[.)\-:]\s*/, '');
     if (!line || SKIP_WORDS.test(line)) return;
-    const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+
+    const normLine = line.replace(/(\d)\s*[xX×*@]\s*(\d)/g, '$1 $2');
+    const lineForNums = normLine.replace(/\b\d+(?:\.\d+)?\s*(?:kg|gm|g|mg|ml|ltr|l|oz|pcs|pc|pack|pkt)\b/gi, ' ');
+    const nums = (lineForNums.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(n => n > 0 && n < 1e7);
     if (!nums.length) return;
 
-    const name = line.replace(/[₹$=@:|*×]/g, ' ').replace(/\d+(?:\.\d+)?/g, ' ')
-      .replace(/\b(pcs?|qty|nos|rs|inr|each)\b\.?/gi, ' ').replace(/\s[xX]\s/g, ' ')
-      .replace(/\s+/g, ' ').trim();
+    const name = normLine
+      .replace(/[$=@:|*×]/g, ' ')
+      .replace(/\b(?:rs|inr|mrp|qty|nos|pcs|pc|each|rate|amt)\b\.?/gi, ' ')
+      .replace(/(?:^|\s)\d+(?:\.\d+)?(?=\s|$)/g, ' ')
+      .replace(/\s[xX]\s/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (name.length < 2 || !/[A-Za-z\u0900-\u097F]/.test(name)) return;
 
-    let qty = 1, price = nums[0];
+    let qty = 1, price = nums[nums.length - 1];
     if (nums.length >= 3){
       const total = nums[nums.length - 1];
       let found = false;
@@ -1453,9 +1680,9 @@ function parseBill(text){
       if (!found){ qty = nums[0]; price = nums[1]; }
     } else if (nums.length === 2){
       const [a, b] = nums;
-      if (/\d\s*[xX×*]\s*\d/.test(line) || (Number.isInteger(a) && a <= 100 && a < b)){ qty = a; price = b; }
+      if (/\d\s*[xX×*@]\s*\d/.test(line) || (Number.isInteger(a) && a <= 100 && a < b)){ qty = a; price = b; }
       else if (a > 0 && Number.isInteger(b / a) && b / a <= 100){ qty = b / a; price = a; }
-      else { qty = 1; price = a; }
+      else { qty = 1; price = b; }
     }
     rows.push({name, qty, price, cost: billKind === 'sales' ? knownCost(name) : ''});
   });
@@ -1487,8 +1714,22 @@ function clearBill(){
   if (billUrl) URL.revokeObjectURL(billUrl);
   billUrl = '';
   $('billText').value = ''; $('billFile').value = '';
+  if ($('billCamera')) $('billCamera').value = '';
   $('billPreview').hidden = true; $('billProg').hidden = true; $('billProgTxt').textContent = '';
   $('billReview').hidden = true;
+}
+function handleBillFileSelected(file){
+  billFile = file || null;
+  if (billUrl) URL.revokeObjectURL(billUrl);
+  billUrl = '';
+  if (billFile){
+    billUrl = URL.createObjectURL(billFile);
+    $('billPreview').src = billUrl;
+    $('billPreview').hidden = false;
+  } else {
+    $('billPreview').removeAttribute('src');
+    $('billPreview').hidden = true;
+  }
 }
 
 $('billKind').addEventListener('click', e => {
@@ -1506,16 +1747,21 @@ $('billTabs').addEventListener('click', e => {
   $('billUp').hidden = b.dataset.tab !== 'up';
   $('billWr').hidden = b.dataset.tab !== 'write';
 });
-$('billFile').addEventListener('change', e => {
-  billFile = e.target.files[0] || null;
-  if (billUrl) URL.revokeObjectURL(billUrl);
-  if (billFile){
-    billUrl = URL.createObjectURL(billFile);
-    $('billPreview').src = billUrl;
-    $('billPreview').hidden = false;
-  }
-});
+$('billFile').addEventListener('change', e => handleBillFileSelected(e.target.files[0]));
+if ($('billCamera')) $('billCamera').addEventListener('change', e => handleBillFileSelected(e.target.files[0]));
+if ($('billCameraBtn') && $('billCamera')) $('billCameraBtn').onclick = () => $('billCamera').click();
+if ($('billManualBtn')){
+  $('billManualBtn').onclick = () => {
+    if (!billRows.length) billRows = [{ name: '', qty: 1, price: '', cost: '' }];
+    renderBill();
+    $('billReview').scrollIntoView({ behavior: 'smooth' });
+  };
+}
+
 let tesseractPromise = null;
+let tesseractWorkerPromise = null;
+let ocrProgressHandler = null;
+
 function loadTesseract(){
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
   if (!tesseractPromise){
@@ -1523,43 +1769,110 @@ function loadTesseract(){
       const sc = document.createElement('script');
       sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
       sc.onload = () => resolve(window.Tesseract);
-      sc.onerror = () => { tesseractPromise = null; reject(new Error('load failed')); };
+      sc.onerror = () => { tesseractPromise = null; reject(new Error('Could not load OCR scanner library.')); };
       document.head.appendChild(sc);
     });
   }
   return tesseractPromise;
 }
 
-$('billScan').onclick = async () => {
-  if (!billFile) return toast('Please choose a bill photo first');
-  const bar = $('billBar'), txt = $('billProgTxt');
-  $('billProg').hidden = false; bar.style.width = '4%'; txt.textContent = 'Starting scanner...';
-  $('billScan').disabled = true;
-  try {
-    await loadTesseract();
-    const res = await Tesseract.recognize(billFile, 'eng', {
-      logger: m => {
-        if (m.status === 'recognizing text'){ bar.style.width = Math.round(10 + m.progress * 90) + '%'; txt.textContent = 'Reading your bill... ' + Math.round(m.progress * 100) + '%'; }
-        else txt.textContent = 'Preparing scanner...';
-      }
+async function getOcrWorker(){
+  const Tesseract = await loadTesseract();
+  if (!tesseractWorkerPromise){
+    tesseractWorkerPromise = Tesseract.createWorker('eng', 1, {
+      logger: m => { if (ocrProgressHandler) ocrProgressHandler(m); }
+    }).catch(err => {
+      tesseractWorkerPromise = null;
+      throw err;
     });
-    const text = res.data.text || '';
+  }
+  return tesseractWorkerPromise;
+}
+
+async function preprocessBillImage(file){
+  const tmpUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('Could not read selected image'));
+      im.src = tmpUrl;
+    });
+    const maxDim = 1600;
+    const minDim = 900;
+    const longest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height) || 1;
+    let scale = 1;
+    if (longest > maxDim) scale = maxDim / longest;
+    else if (longest < minDim) scale = Math.min(2, minDim / longest);
+
+    const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+    const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+
+    // Grayscale + contrast boost for receipts/handwritten bills (works on all browsers incl. iOS)
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const factor = 1.45;
+    for (let i = 0; i < d.length; i += 4){
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const v = Math.max(0, Math.min(255, (lum - 128) * factor + 134));
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(tmpUrl);
+  }
+}
+
+$('billScan').onclick = async () => {
+  if (!billFile) return toast('Please choose or capture a bill photo first');
+  const bar = $('billBar'), txt = $('billProgTxt');
+  $('billProg').hidden = false; bar.style.width = '6%'; txt.textContent = 'Preparing photo...';
+  $('billScan').disabled = true;
+  let scanOk = false;
+  try {
+    const processed = await preprocessBillImage(billFile).catch(() => billFile);
+    bar.style.width = '14%'; txt.textContent = 'Starting OCR engine...';
+    ocrProgressHandler = m => {
+      if (m.status === 'recognizing text'){
+        bar.style.width = Math.round(20 + m.progress * 78) + '%';
+        txt.textContent = 'Reading your bill... ' + Math.round(m.progress * 100) + '%';
+      } else if (m.status){
+        txt.textContent = 'Loading OCR scanner...';
+      }
+    };
+    const worker = await getOcrWorker();
+    const res = await worker.recognize(processed);
+    const text = res?.data?.text || '';
     const rows = parseBill(text);
+    scanOk = true;
+    bar.style.width = '100%';
     if (!rows.length){
-      $('billText').value = text;
+      $('billText').value = text.trim();
       document.querySelector('#billTabs [data-tab="write"]').click();
-      toast('Could not find items. Fix the text below and press Read bill.');
+      txt.textContent = text.trim() ? 'Text read — review/edit lines and click Read bill.' : 'No readable text found in photo.';
+      toast('Could not auto-detect items. Edit the text or use Enter items manually.');
     } else {
       billRows = rows; renderBill();
-      txt.textContent = `Found ${rows.length} item${rows.length > 1 ? 's' : ''}. Please check them below.`;
+      txt.textContent = `Found ${rows.length} item${rows.length > 1 ? 's' : ''}. Review and adjust below.`;
       $('billReview').scrollIntoView({behavior: 'smooth'});
     }
-  } catch {
-    txt.textContent = '';
-    toast('Scan failed. Try a clearer photo, or type the bill instead.');
+  } catch (err) {
+    bar.style.width = '0%';
+    txt.textContent = err?.message ? `Scan error: ${err.message}` : 'Scan failed.';
+    toast('Scan failed. Check internet connection or enter items manually.');
+  } finally {
+    ocrProgressHandler = null;
+    $('billScan').disabled = false;
+    if (!scanOk) $('billProg').hidden = false;
   }
-  $('billScan').disabled = false;
-  bar.style.width = '100%';
 };
 $('billRead').onclick = () => {
   const rows = parseBill($('billText').value);
@@ -1596,7 +1909,8 @@ $('billSend').onclick = async () => {
       const data = await api('/api/sales', {method: 'POST', body: {items}});
       sales = data.sales;
       monthly = data.monthly;
-      clearBill(); showView('dashboard');
+      syncCache();
+      clearBill(); showView('dashboard', { dashTab: 'billing', pushUrl: true });
       toast(noCost ? `Added ${rows.length} items. ${noCost} had no cost, so profit may look high.` : `Added ${rows.length} items to your dashboard`);
     } catch (err) {
       toast(err.message);
@@ -1605,7 +1919,7 @@ $('billSend').onclick = async () => {
     }
   } else {
     rows.forEach(r => addMatRow({n: r.name.trim(), p: +((+r.price || 0) * +r.qty).toFixed(2), b: +r.qty, u: ''}));
-    calcDIY(); saveCalc(true); clearBill(); showView('calculator');
+    calcDIY(); saveCalc(true); clearBill(); showView('calculator', { pushUrl: true });
     toast('Materials added. Fill in "Qty used" for each one.');
   }
 };
@@ -3255,6 +3569,7 @@ $('yr').textContent = new Date().getFullYear();
 renderAuth();
 
 (async function initApp(){
+  pendingRouteTarget = getRouteTargetFromUrl();
   const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
   if (hashParams.get('type') === 'recovery' && hashParams.get('access_token') && hashParams.get('refresh_token')){
     recoveryTokens = {
@@ -3280,12 +3595,18 @@ renderAuth();
       if (data.user){
         authUser = data.user;
         await enterApp();
+      } else if (pendingRouteTarget && pendingRouteTarget.view === 'dashboard'){
+        openAuth('login');
+        toast('Please login to open this category dashboard');
       }
     }
   } catch {
     if (cached?.user && !getTokens()) {
       saveBootstrapCache(null);
       leaveApp();
+    } else if (!getTokens() && pendingRouteTarget && pendingRouteTarget.view === 'dashboard'){
+      openAuth('login');
+      toast('Please login to open this category dashboard');
     }
   }
 })();
