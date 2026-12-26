@@ -1632,9 +1632,14 @@ $('botClose').addEventListener('click', () => openBot(false));
 $('botForm').addEventListener('submit', e => { e.preventDefault(); ask(botInput.value); botInput.value = ''; });
 $('botChips').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') ask(e.target.textContent); });
 
-// ---------- BILL SCANNER (FIXED OCR + CSP + INDIAN RECEIPT PARSER) ----------
+// ---------- BILL SCANNER (ADAPTIVE OCR + RECEIPT ZONE PARSER) ----------
 let billKind = 'sales', billRows = [], billFile = null, billUrl = '';
-const SKIP_WORDS = /\b(sub\s*total|grand\s*total|net\s*total|total\s*amount|total\s*qty|invoice\s*(?:no|#)?|bill\s*(?:no|#)|gstin?|cgst|sgst|igst|vat|cess|thank\s*you|visit\s*again|cash\s*received|cash\s*tendered|change\s*due|round\s*off|balance\s*due|discount|upi\s*ref|mob(?:ile)?\s*(?:no)?|phone\s*(?:no)?)\b|^\s*(?:total|date|time|tel|ph)\s*[:\-]/i;
+const TABLE_HEADER_WORD = /\b(items?|particulars?|desc(?:ription)?|product|goods|menu|qty|q\s*ty|rate|price|mrp|amt|amount)\b/gi;
+const FOOTER_STOP = /\b(sub\s*tota?l?|grand\s*tota?l?|net\s*(?:amt|amount|tota?l?)|bill\s*tota?l?|final\s*tota?l?|tota?l?\s*(?:amt|amount|qty|items?|payable)|tot\.?\s*\/?\s*items?|cgst\w*|sgst\w*|igst\w*|utgst\w*|gstin?|vat|cess|round\s*off|discount|received|cash\s*received|amount\s*paid|tendered|balance\s*due|change\s*due|thank\s*you|visit\s*again)\b|^(?:[a-z]\s+)?(?:sub\s*tota?l?|tota?l?)\b/i;
+const META_SKIP = /\b(ph|tel|mob|mobile|phone|fax|inv|invoice|cash\s*bill|tax\s*invoice|bill\s*no|receipt|table\s*\d*|kot|token|gstin|fssai|pan|cin|pin|road|rd|street|st|lane|nagar|colony|sector|phase|block|floor|plot|near|opp|highway|district|dist|taluka|india|hotel|restaurant|cashier|counter|upi\s*ref)\b|^(?:[a-z]{1,2}\s+)?no\.?\s*[:\-]?\s*\d+|^\d+\/\d+\s+[A-Za-z]|-\s*\d{5,6}\b/i;
+const DATE_PAT = /\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{1,2}\s*[\/\-. ]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s*[\/\-. ]\s*\d{2,4}\b|\b\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}\b/i;
+const TIME_PAT = /\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b|\b(?:am|pm)\b$/i;
+const PCT_OR_RATIO = /\d+(?:\.\d+)?\s*%|\b\d+\s*\/\s*\d+\b|\b\d{3,4}[-\s]\d{6,}\b|\b\d{6,}\b/;
 
 function knownCost(name){
   const n = name.trim().toLowerCase();
@@ -1642,50 +1647,149 @@ function knownCost(name){
   return '';
 }
 
-function parseBill(text){
-  const rows = [];
+function extractQtyAndPrice(workLine, nums){
+  let qty = 1, price = nums[nums.length - 1];
+  if (nums.length >= 3){
+    const total = nums[nums.length - 1];
+    let found = false;
+    for (let a = 0; a < nums.length - 1 && !found; a++){
+      for (let b = a + 1; b < nums.length - 1 && !found; b++){
+        if (Math.abs(nums[a] * nums[b] - total) < 0.6){
+          qty = Math.min(nums[a], nums[b]); price = Math.max(nums[a], nums[b]); found = true;
+        }
+      }
+    }
+    if (!found){ qty = nums[0]; price = nums[1]; }
+  } else if (nums.length === 2){
+    const [a, b] = nums;
+    if (/\d\s*[xX×*@]\s*\d/.test(workLine) || (Number.isInteger(a) && a <= 100 && a < b)){ qty = a; price = b; }
+    else if (a > 0 && Number.isInteger(b / a) && b / a <= 100){ qty = b / a; price = a; }
+    else { qty = 1; price = b; }
+  }
+  return { qty, price };
+}
+
+function parseBill(text, opts = {}){
+  const fromOcr = Boolean(opts.fromOcr);
   const cleanText = String(text || '')
-    .replace(/(\d),(\d{3})/g, '$1$2')
+    .replace(/(\d),(\d{3})(?!\d)/g, '$1$2')
+    .replace(/(\d),(\d{2})(?!\d)/g, '$1.$2')
     .replace(/\/-/g, ' ')
     .replace(/[₹]/g, ' ')
     .replace(/\b(?:rs\.?|inr)\s*(?=\d)/gi, ' ');
 
-  cleanText.split(/\r?\n+/).forEach(raw => {
-    let line = raw.trim().replace(/^\d+\s*[.)\-:]\s*/, '');
-    if (!line || SKIP_WORDS.test(line)) return;
+  const rawLines = cleanText.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
 
+  // 1) Detect explicit table header (e.g. "S no Item Qty Rate Amount")
+  let startIdx = 0;
+  let foundTableHeader = false;
+  for (let i = 0; i < Math.min(rawLines.length, Math.ceil(rawLines.length * 0.75)); i++){
+    const l = rawLines[i];
+    if (DATE_PAT.test(l) || /\b\d{6,}\b/.test(l)) continue;
+    const matches = new Set((l.toLowerCase().match(TABLE_HEADER_WORD) || []).map(w => w.replace(/\s+/g, '')));
+    const hasItemCol = ['item','items','particular','particulars','desc','description','product','goods','menu'].some(k => matches.has(k));
+    const hasValCol = ['qty','rate','price','mrp','amt','amount'].some(k => matches.has(k));
+    if ((hasItemCol && hasValCol) || matches.size >= 3){
+      startIdx = i + 1;
+      foundTableHeader = true;
+    }
+  }
+
+  // 2) If OCR missed table header, skip past upper receipt metadata (Cash Bill, Inv No, Date, Time, Ph, Road, Table)
+  if (!foundTableHeader && rawLines.length >= 4){
+    const maxHeaderScan = Math.floor(rawLines.length * 0.6);
+    let lastMetaIdx = -1;
+    for (let i = 0; i < maxHeaderScan; i++){
+      const l = rawLines[i];
+      if (DATE_PAT.test(l) || TIME_PAT.test(l) || META_SKIP.test(l)) lastMetaIdx = i;
+    }
+    if (lastMetaIdx >= 0 && lastMetaIdx + 1 < rawLines.length) startIdx = lastMetaIdx + 1;
+  }
+
+  const rows = [];
+  let pendingName = '';
+  let lastRowCont = false;
+  for (let i = startIdx; i < rawLines.length; i++){
+    const raw = rawLines[i];
+    if (FOOTER_STOP.test(raw)){
+      if (rows.length && /\b(sub\s*tota?l?|grand\s*tota?l?|tota?l?|thank\s*you|received)\b/i.test(raw)) break;
+      pendingName = '';
+      continue;
+    }
+    if (DATE_PAT.test(raw) || TIME_PAT.test(raw) || META_SKIP.test(raw) || PCT_OR_RATIO.test(raw)){
+      pendingName = '';
+      continue;
+    }
+
+    // Pure-number line (OCR split columns): pair with pendingName if valid
+    if (!/[A-Za-z\u0900-\u097F]/.test(raw)){
+      const pNums = (raw.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(n => n > 0 && n < 50000);
+      if (pendingName && pNums.length >= 1 && pNums.length <= 3 && (pNums.some(n => n > 1) || /\d\.\d{2}/.test(raw))){
+        const { qty, price } = extractQtyAndPrice(raw, pNums);
+        rows.push({ name: pendingName, qty, price, cost: billKind === 'sales' ? knownCost(pendingName) : '' });
+        pendingName = '';
+        lastRowCont = false;
+      }
+      continue;
+    }
+
+    // Line with letters and no digits: either wrapped item name continuation ("COFFEE") or pending item name
+    if (!/\d/.test(raw)){
+      const cont = raw.replace(/[^A-Za-z\u0900-\u097F\s&()'/-]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (cont.length >= 2 && cont.length <= 32 && /^[A-Za-z\u0900-\u097F]/.test(cont) && !/\b(cash|bill|hotel|veg|road|table|thank|visit)\b/i.test(cont)){
+        if (rows.length && !pendingName && !lastRowCont && cont.split(' ').length <= 3){
+          rows[rows.length - 1].name = (rows[rows.length - 1].name + ' ' + cont).replace(/\s+/g, ' ').trim();
+          lastRowCont = true;
+        } else {
+          pendingName = (pendingName ? pendingName + ' ' + cont : cont).trim();
+        }
+      }
+      continue;
+    }
+
+    let line = raw.replace(/^\d{1,2}\s*[.)\-:]\s+/, '');
     const normLine = line.replace(/(\d)\s*[xX×*@]\s*(\d)/g, '$1 $2');
-    const lineForNums = normLine.replace(/\b\d+(?:\.\d+)?\s*(?:kg|gm|g|mg|ml|ltr|l|oz|pcs|pc|pack|pkt)\b/gi, ' ');
-    const nums = (lineForNums.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(n => n > 0 && n < 1e7);
-    if (!nums.length) return;
 
-    const name = normLine
-      .replace(/[$=@:|*×]/g, ' ')
+    // Strip leading S.No ("1 AAH HAA FILTER 1 30.00 30.00") when >= 2 numbers follow item name
+    const snoMatch = normLine.match(/^(\d{1,2})\s+([A-Za-z\u0900-\u097F].*)$/);
+    let workLine = normLine;
+    if (snoMatch){
+      const afterNums = snoMatch[2].replace(/\b\d+(?:\.\d+)?\s*(?:kg|gm|g|mg|ml|ltr|l|oz|pcs|pc|pack|pkt)\b/gi, ' ').match(/\d+(?:\.\d+)?/g) || [];
+      if (afterNums.length >= 2) workLine = snoMatch[2];
+    }
+
+    const lineForNums = workLine.replace(/\b\d+(?:\.\d+)?\s*(?:kg|gm|g|mg|ml|ltr|l|oz|pcs|pc|pack|pkt)\b/gi, ' ');
+    const nums = (lineForNums.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(n => n > 0 && n < 50000);
+
+    const name = workLine
+      .replace(/[$=@:|*×'‘’“”]/g, ' ')
       .replace(/\b(?:rs|inr|mrp|qty|nos|pcs|pc|each|rate|amt)\b\.?/gi, ' ')
       .replace(/(?:^|\s)\d+(?:\.\d+)?(?=\s|$)/g, ' ')
       .replace(/\s[xX]\s/g, ' ')
+      .replace(/[-–]+$/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (name.length < 2 || !/[A-Za-z\u0900-\u097F]/.test(name)) return;
 
-    let qty = 1, price = nums[nums.length - 1];
-    if (nums.length >= 3){
-      const total = nums[nums.length - 1];
-      let found = false;
-      for (let i = 0; i < nums.length - 1 && !found; i++)
-        for (let j = i + 1; j < nums.length - 1 && !found; j++)
-          if (Math.abs(nums[i] * nums[j] - total) < 0.6){
-            qty = Math.min(nums[i], nums[j]); price = Math.max(nums[i], nums[j]); found = true;
-          }
-      if (!found){ qty = nums[0]; price = nums[1]; }
-    } else if (nums.length === 2){
-      const [a, b] = nums;
-      if (/\d\s*[xX×*@]\s*\d/.test(line) || (Number.isInteger(a) && a <= 100 && a < b)){ qty = a; price = b; }
-      else if (a > 0 && Number.isInteger(b / a) && b / a <= 100){ qty = b / a; price = a; }
-      else { qty = 1; price = b; }
+    if (name.length < 2 || !/[A-Za-z\u0900-\u097F]{2,}/.test(name)){
+      pendingName = '';
+      continue;
     }
+
+    // On OCR output, if a line only has stray <=1 numbers without decimal (e.g. S.No 1 / Qty 1 without price), keep as pendingName
+    if (fromOcr && nums.length && nums.every(n => n <= 1) && !/\d\.\d{2}/.test(workLine)){
+      pendingName = name;
+      continue;
+    }
+    if (!nums.length){
+      pendingName = name;
+      continue;
+    }
+
+    pendingName = '';
+    lastRowCont = false;
+    const { qty, price } = extractQtyAndPrice(workLine, nums);
     rows.push({name, qty, price, cost: billKind === 'sales' ? knownCost(name) : ''});
-  });
+  }
   return rows;
 }
 
@@ -1779,9 +1883,16 @@ function loadTesseract(){
 async function getOcrWorker(){
   const Tesseract = await loadTesseract();
   if (!tesseractWorkerPromise){
-    tesseractWorkerPromise = Tesseract.createWorker('eng', 1, {
-      logger: m => { if (ocrProgressHandler) ocrProgressHandler(m); }
-    }).catch(err => {
+    tesseractWorkerPromise = (async () => {
+      const worker = await Tesseract.createWorker('eng', 1, {
+        logger: m => { if (ocrProgressHandler) ocrProgressHandler(m); }
+      });
+      await worker.setParameters({
+        tessedit_pageseg_mode: '6',
+        preserve_interword_spaces: '1'
+      }).catch(() => {});
+      return worker;
+    })().catch(err => {
       tesseractWorkerPromise = null;
       throw err;
     });
@@ -1798,12 +1909,12 @@ async function preprocessBillImage(file){
       im.onerror = () => reject(new Error('Could not read selected image'));
       im.src = tmpUrl;
     });
-    const maxDim = 1600;
-    const minDim = 900;
+    const maxDim = 1800;
+    const minDim = 1100;
     const longest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height) || 1;
     let scale = 1;
     if (longest > maxDim) scale = maxDim / longest;
-    else if (longest < minDim) scale = Math.min(2, minDim / longest);
+    else if (longest < minDim) scale = Math.min(3, minDim / longest);
 
     const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
     const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
@@ -1815,14 +1926,40 @@ async function preprocessBillImage(file){
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
 
-    // Grayscale + contrast boost for receipts/handwritten bills (works on all browsers incl. iOS)
+    // Local adaptive background normalization via 2D integral image (removes shadows/glare on blue thermal bills)
     const imgData = ctx.getImageData(0, 0, w, h);
     const d = imgData.data;
-    const factor = 1.45;
-    for (let i = 0; i < d.length; i += 4){
-      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      const v = Math.max(0, Math.min(255, (lum - 128) * factor + 134));
-      d[i] = d[i + 1] = d[i + 2] = v;
+    const n = w * h;
+    const gray = new Uint8Array(n);
+    const sw = w + 1;
+    const sat = new Float64Array(sw * (h + 1));
+    for (let y = 0; y < h; y++){
+      let rowSum = 0;
+      const yOff = y * w;
+      const satPrev = y * sw;
+      const satCur = (y + 1) * sw;
+      for (let x = 0; x < w; x++){
+        const idx = (yOff + x) * 4;
+        const lum = Math.round(0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2]);
+        gray[yOff + x] = lum;
+        rowSum += lum;
+        sat[satCur + x + 1] = sat[satPrev + x + 1] + rowSum;
+      }
+    }
+    const r = Math.max(16, Math.round(Math.min(w, h) / 22));
+    for (let y = 0; y < h; y++){
+      const y1 = Math.max(0, y - r), y2 = Math.min(h - 1, y + r);
+      const r1 = y1 * sw, r2 = (y2 + 1) * sw;
+      const yOff = y * w;
+      for (let x = 0; x < w; x++){
+        const x1 = Math.max(0, x - r), x2 = Math.min(w - 1, x + r);
+        const sum = sat[r2 + x2 + 1] - sat[r1 + x2 + 1] - sat[r2 + x1] + sat[r1 + x1];
+        const localMean = sum / ((x2 - x1 + 1) * (y2 - y1 + 1));
+        const diff = localMean - gray[yOff + x];
+        const v = diff > 7 ? Math.max(0, Math.round(255 - diff * 7.5)) : 255;
+        const idx = (yOff + x) * 4;
+        d[idx] = d[idx + 1] = d[idx + 2] = v;
+      }
     }
     ctx.putImageData(imgData, 0, 0);
     return canvas;
@@ -1851,7 +1988,7 @@ $('billScan').onclick = async () => {
     const worker = await getOcrWorker();
     const res = await worker.recognize(processed);
     const text = res?.data?.text || '';
-    const rows = parseBill(text);
+    const rows = parseBill(text, { fromOcr: true });
     scanOk = true;
     bar.style.width = '100%';
     if (!rows.length){
